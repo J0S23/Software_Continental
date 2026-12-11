@@ -1,6 +1,8 @@
 #Requiere un contrato con condiciones económicas configuradas y al menos una lectura del período a facturar
 # para alguno de sus equipos activos; de lo contrario, devuelve None
 
+from datetime import datetime
+
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
 from Persistencia.EquiposRepositorio import EquiposRepositorio
@@ -20,22 +22,38 @@ class _AsignacionLegado:
         self.contador_inicial_color = equipo.contador_inicial_color or 0 if equipo else 0
 
 
+def _periodo_de_lectura(lectura):
+    #(anio, mes) al que corresponde una lectura. Se usa el campo periodo, que es el mes que la
+    #lectura factura. Solo si la lectura no tiene periodo (o esta mal escrito) se cae a la fecha
+    #en que se tomo, para no perder lecturas viejas cargadas sin ese dato.
+    if lectura.periodo:
+        try:
+            mes, anio = _parse_periodo(lectura.periodo)
+            return (anio, mes)
+        except ValueError:
+            pass
+    if lectura.fecha_lectura:
+        return (lectura.fecha_lectura.year, lectura.fecha_lectura.month)
+    return None
+
+
 def _lectura_actual_y_anterior(equipo_id, contrato_id, periodo):
-
-    #Lectura del periodo pedido y la ultima lectura anterior a ese periodo, para UN equipo especifico
-    #dentro de un contrato. Se filtra por equipo_id y contrato_id (una lectura ya trae ambos, ver
-    #Modulos/Lecturas.py) porque con multiequipo cada equipo del contrato tiene su propio historial
-    #de contadores y no se pueden mezclar entre si.
-
+    #Lectura del periodo pedido y la ultima lectura de un periodo ANTERIOR, para UN equipo especifico
+    #dentro de un contrato. Antes la anterior se buscaba por fecha_lectura (cuando se tomo) y la
+    #actual por periodo (que mes factura); ahora las dos se comparan por periodo.
     mes, anio = _parse_periodo(periodo)
+    periodo_pedido = (anio, mes)
     lecturas_equipo = LecturasRepositorio.obtener_por_equipo(equipo_id)
     lecturas_contrato = [l for l in lecturas_equipo if l.contrato_id == contrato_id]
 
-    lecturas_periodo = [l for l in lecturas_contrato if l.periodo == periodo]
+    lecturas_periodo = [l for l in lecturas_contrato if _periodo_de_lectura(l) == periodo_pedido]
     anteriores = [
         l for l in lecturas_contrato
-        if l.fecha_lectura and (l.fecha_lectura.year, l.fecha_lectura.month) < (anio, mes)
+        if _periodo_de_lectura(l) is not None and _periodo_de_lectura(l) < periodo_pedido
     ]
+    # Orden: primero por periodo y, dentro del mismo periodo, por fecha de toma.
+    anteriores.sort(key=lambda l: (_periodo_de_lectura(l), l.fecha_lectura or datetime.min))
+    lecturas_periodo.sort(key=lambda l: l.fecha_lectura or datetime.min)
 
     lectura_actual = lecturas_periodo[-1] if lecturas_periodo else None
     lectura_anterior = anteriores[-1] if anteriores else None
