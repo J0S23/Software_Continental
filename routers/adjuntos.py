@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from catalogo_modelos import obtener_tipos
 from configuracion import RUTA_ADJUNTOS
 from Persistencia.AdjuntosRepositorio import AdjuntosRepositorio
-from routers.auth import get_current_user
+from routers.auth import get_current_user, requerir_administrador
 
 router = APIRouter()
 
