@@ -1,10 +1,9 @@
-from datetime import datetime
-from typing import Optional
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from Modulos.enums import EmpresaFacturadora, EstadoFactura
+from Modulos.Permisos import verificar_permiso_escritura
+from routers.auth import get_current_user
 from Servicio.FacturacionAutomatica import calcular_facturacion, generar_facturacion
 
 router = APIRouter()
@@ -23,7 +22,7 @@ class GenerarFacturacionRequest(BaseModel):
 
 
 @router.get("/api/facturacion-automatica/{contrato_id}/{periodo}")
-async def previsualizar_facturacion(contrato_id: int, periodo: str):
+async def previsualizar_facturacion(contrato_id: int, periodo: str, usuario=Depends(get_current_user)):
     """Calcula la facturacion del contrato/periodo SIN crear ningun registro.
     Util para mostrar un preview antes de que el usuario confirme."""
     try:
@@ -41,10 +40,15 @@ async def previsualizar_facturacion(contrato_id: int, periodo: str):
 
 
 @router.post("/api/facturacion-automatica/{contrato_id}/{periodo}")
-async def generar_facturacion_automatica(contrato_id: int, periodo: str, datos: GenerarFacturacionRequest):
+async def generar_facturacion_automatica(
+    contrato_id: int, periodo: str, datos: GenerarFacturacionRequest, usuario=Depends(get_current_user)
+):
     """Calcula y crea el registro de Facturacion. Devuelve 409 si ya existe
     una factura para ese contrato+periodo o si hay inconsistencias
     equipo-contrato (salvo que forzar=True)."""
+    # Mismos roles que pueden crear facturas a mano en /api/facturacion
+    # (Facturacion, Subgerencia financiera y Administrador general).
+    verificar_permiso_escritura("facturacion", usuario)
     try:
         factura = generar_facturacion(
             contrato_id=contrato_id,
