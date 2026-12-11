@@ -6,7 +6,6 @@
 #_alertas_mantenimiento_correctivo). Stock bajo de consumibles: ya resuelto
 #(ver _alertas_stock, requiere que TipoInsumo.stock_minimo este configurado).
 
-import unicodedata
 from datetime import datetime, timedelta
 
 from base_de_datos import SessionLocal
@@ -24,8 +23,11 @@ from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPrev
 from Modulos.enums import TipoMantenimiento
 from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
 from Persistencia.InsumosRepositorio import InsumosRepositorio
+from Servicio.reglas_cartera import esta_en_mora
 
 UMBRAL_VENCIMIENTO_DIAS = (90, 60, 30)
+# Mas cerca del vencimiento, mas urgente.
+NIVEL_POR_UMBRAL_VENCIMIENTO = {90: "info", 60: "advertencia", 30: "critico"}
 UMBRAL_FACTURA_PROXIMA_DIAS = 7
 # Dias minimos esperados entre dos entregas de toner al mismo equipo.
 # Valor de partida razonable, no un dato del documento de requerimientos, se ajusta si se tiene una referencia real de rendimiento de toner.
@@ -44,20 +46,6 @@ def _alerta(tipo, nivel, mensaje, referencia_id=None):
     }
 
 
-# Estados de Cartera.estado que se consideran "sin problema"
-# Cualquier otro valor no vacio (vencida 1-30/31-60/61-90, mayor a 90 dias, cobro juridico, o texto libre) se trata como mora.
-# Antes esto buscaba la palabra literal "mora" en el texto, pero ninguno de los estados sugeridos en el documento contiene esa palabra -- con ese
-# vocabulario la alerta nunca se disparaba. Se corrige invirtiendo el criterio: en vez de listar que SI es mora, se lista que NO lo es.
-ESTADOS_CARTERA_AL_DIA = {"al dia", "acuerdo de pago"}
-
-
-def _normalizar_texto(texto):
-    if not texto:
-        return ""
-    sin_acentos = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
-    return sin_acentos.strip().lower()
-
-
 def _alertas_contratos(hoy):
     alertas = []
     contratos = ContratosRepositorio.obtener_todos()
@@ -68,19 +56,29 @@ def _alertas_contratos(hoy):
 
         dias_restantes = (c.fecha_fin - hoy).days
         activo = (c.estado_contrato or "").strip().lower() == "activo"
+        if not activo:
+            continue
 
-        if activo and dias_restantes < 0:
+        if dias_restantes < 0:
             alertas.append(_alerta(
                 "contrato_vencido", "critico",
                 f"El contrato {c.numero_contrato} esta vencido desde hace {abs(dias_restantes)} dia(s).",
                 c.id,
             ))
-        elif activo and dias_restantes <= min(UMBRAL_VENCIMIENTO_DIAS):
-            alertas.append(_alerta(
-                "contrato_por_vencer", "advertencia",
-                f"El contrato {c.numero_contrato} vence en {dias_restantes} dia(s).",
-                c.id,
-            ))
+            continue
+
+        # Aviso escalonado a 90, 60 y 30 dias (seccion 19). Se toma el tramo
+        # mas cercano que aplique: con 45 dias restantes sale el aviso de 60.
+        # Cada tramo es un tipo distinto para que descartar el aviso de 90
+        # no oculte despues el de 60 ni el de 30.
+        for umbral in sorted(UMBRAL_VENCIMIENTO_DIAS):
+            if dias_restantes <= umbral:
+                alertas.append(_alerta(
+                    f"contrato_por_vencer_{umbral}", NIVEL_POR_UMBRAL_VENCIMIENTO[umbral],
+                    f"El contrato {c.numero_contrato} vence en {dias_restantes} dia(s).",
+                    c.id,
+                ))
+                break
 
     return alertas
 
@@ -115,8 +113,7 @@ def _alertas_cartera():
     clientes_en_mora = {}
 
     for c in cartera:
-        estado_normalizado = _normalizar_texto(c.estado)
-        if not estado_normalizado or estado_normalizado in ESTADOS_CARTERA_AL_DIA:
+        if not esta_en_mora(c.estado):
             continue
         clientes_en_mora[c.cliente_id] = clientes_en_mora.get(c.cliente_id, 0) + 1
 
