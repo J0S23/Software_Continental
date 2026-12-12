@@ -34,6 +34,7 @@ comentario en el punto donde se generan; no se inventan ni se aproximan):
 from datetime import datetime, timedelta
 
 from base_de_datos import SessionLocal
+from Servicio.reglas_cartera import esta_en_mora
 from Persistencia.CarteraRepositorio import CarteraRepositorio
 from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
@@ -42,7 +43,6 @@ from Modulos.enums import EstadoFactura, TipoCosto
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
-from Persistencia.RentabilidadRepositorio import RentabilidadRepositorio
 from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
 from Persistencia.ServicioRepositorio import ServicioRepositorio
 from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
@@ -74,6 +74,18 @@ def _parse_periodo(periodo):
 def _en_periodo(fecha, mes, anio):
     return bool(fecha) and fecha.month == mes and fecha.year == anio
 
+def _es_activo(estado, valor="activo"):
+    """Compara un estado guardado como texto libre sin importar mayusculas ni espacios."""
+    return (estado or "").strip().lower() == valor
+
+
+def _ingreso_sin_iva(factura):
+    """Ingreso de una factura antes de IVA. Usa el subtotal si esta lleno; si
+    no (facturas cargadas a mano sin subtotal), total menos IVA."""
+    if factura.subtotal:
+        return factura.subtotal
+    return (factura.total_facturado or 0) - (factura.valor_iva or 0)
+
 
 def informe_general(periodo):
     """Totales del mes: contratos/clientes/equipos, facturacion, cartera,
@@ -95,14 +107,13 @@ def informe_general(periodo):
     costos_mes = sum(c.valor_total or 0 for c in costos)
     toneres_entregados = sum(e.cantidad or 0 for e in entregas_toner)
 
-    rentabilidad_periodo = RentabilidadRepositorio.obtener_ultimo_por_periodo(periodo)
-
-    if rentabilidad_periodo:
-        utilidad_bruta = rentabilidad_periodo.ganancia
-        margen_promedio = rentabilidad_periodo.porcentaje_rentabilidad
-    else:
-        utilidad_bruta = facturado_mes - costos_mes
-        margen_promedio = (utilidad_bruta / facturado_mes * 100) if facturado_mes else 0
+    # Utilidad y margen del MES COMPLETO: ingresos de todas las facturas del
+    # periodo menos todos los costos del periodo. Antes se tomaba el ultimo
+    # registro de Rentabilidad del periodo, que es el de UN solo contrato.
+    # El ingreso se toma SIN IVA (formula 15.2 del documento).
+    ingresos_sin_iva = sum(_ingreso_sin_iva(f) for f in facturas)
+    utilidad_bruta = ingresos_sin_iva - costos_mes
+    margen_promedio = (utilidad_bruta / ingresos_sin_iva * 100) if ingresos_sin_iva else 0
 
     cartera_pendiente = sum(
         c.monto or 0 for c in cartera if (c.estado or "").strip().lower() != "pagada"
@@ -110,11 +121,21 @@ def informe_general(periodo):
 
     hoy = datetime.utcnow()
     limite = hoy + timedelta(days=60)
-    contratos_por_vencer = [c for c in contratos if c.fecha_fin and hoy <= c.fecha_fin <= limite]
 
-    clientes_en_mora_ids = {
-        c.cliente_id for c in cartera if "mora" in (c.estado or "").strip().lower()
-    }
+    contratos_activos = [c for c in contratos if _es_activo(c.estado_contrato)]
+    clientes_activos = [
+        c for c in clientes
+        if c.estado_cliente is not None and c.estado_cliente.value == "activo"
+    ]
+    equipos_instalados = [e for e in equipos if _es_activo(e.estado_equipo, "instalado")]
+    equipos_disponibles = [e for e in equipos if _es_activo(e.estado_equipo, "disponible")]
+    equipos_en_reparacion = [e for e in equipos if _es_activo(e.estado_equipo, "en_reparacion")]
+
+    contratos_por_vencer = [
+        c for c in contratos_activos if c.fecha_fin and hoy <= c.fecha_fin <= limite
+    ]
+
+    clientes_en_mora_ids = {c.cliente_id for c in cartera if esta_en_mora(c.estado)}
 
     recomendaciones = []
     if facturado_mes and margen_promedio < 15:
@@ -139,9 +160,12 @@ def informe_general(periodo):
 
     return {
         "periodo": periodo,
-        "total_contratos": len(contratos),
-        "total_clientes": len(clientes),
+        "total_contratos": len(contratos_activos),
+        "total_clientes": len(clientes_activos),
         "total_equipos": len(equipos),
+        "equipos_instalados": len(equipos_instalados),
+        "equipos_disponibles": len(equipos_disponibles),
+        "equipos_en_reparacion": len(equipos_en_reparacion),
         "facturado_mes": facturado_mes,
         "recaudado_mes": recaudado_mes,
         "cartera_pendiente": cartera_pendiente,

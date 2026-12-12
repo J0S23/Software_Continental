@@ -39,6 +39,7 @@ PERMISOS_CREAR_EDITAR = {
         RolUsuario.LOGISTICA_ALMACEN,
     },
     "facturacion": {RolUsuario.FACTURACION, RolUsuario.SUBGERENCIA_FINANCIERA},
+    "cartera": {RolUsuario.CARTERA, RolUsuario.SUBGERENCIA_FINANCIERA},
     "rentabilidad": {RolUsuario.SUBGERENCIA_FINANCIERA},
 }
 
