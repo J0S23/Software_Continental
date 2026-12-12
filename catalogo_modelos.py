@@ -164,6 +164,9 @@ CATALOGO_DATOS = {
             campo("escaneos_incluidos", "Escaneos incluidos", "number", requerido=False),
             campo("valor_escaneo_adicional", "Valor escaneo adicional", "number", requerido=False),
             # "mantenimiento" no se expone: siempre queda Preventivo por defecto (se fija una sola vez).
+            campo("otros_cargos_mensuales", "Otros cargos mensuales", "number", requerido=False),
+            campo("incluye_iva", "Los valores ya incluyen IVA", "boolean", ["Si", "No"], requerido=False),
+            campo("porcentaje_iva", "Porcentaje de IVA (19 por defecto, 0 si es exento)", "number", requerido=False),
         ],
     },
     "contrato_equipos": {
