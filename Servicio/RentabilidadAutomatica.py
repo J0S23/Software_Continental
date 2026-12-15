@@ -1,24 +1,102 @@
-#Requiere Facturacion y Costos ya cargados por contrato/periodo; si no hay ninguno de los dos, ingreso y costos quedan en 0
+# Rentabilidad por contrato y periodo (seccion 15 del documento, paso 10 del plan).
+# Requiere Facturacion y Costos cargados por contrato/periodo; las paginas
+# producidas salen de las Lecturas (mismo calculo de consumo que la facturacion).
 
+import calendar
+import json
+from datetime import datetime
+
+from base_de_datos import SessionLocal
+from configuracion import MARGEN_ALTO, MARGEN_MINIMO
+from errores import ErrorDeNegocio
+from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.RentabilidadRepositorio import RentabilidadRepositorio
-from base_de_datos import SessionLocal
 from Servicio.calculos_iva import ingreso_sin_iva
+from Servicio.FacturacionAutomatica import calcular_facturacion
+
+ALTA = "alta"
+MEDIA = "media"
+BAJA = "baja"
+PERDIDA = "perdida"
+SIN_DATOS = "sin_datos"
+CLASIFICACIONES = [ALTA, MEDIA, BAJA, PERDIDA, SIN_DATOS]
 
 
-def calcular_rentabilidad(contrato_id, periodo):
-    #Suma facturas y costos del contrato en el periodo y calcula ingreso, costo total, utilidad y margen. SIN guardar nada.
-    facturas = FacturacionRepositorio.obtener_por_contrato(contrato_id, periodo)
+def umbrales(margen_minimo=None, margen_alto=None):
+    """Umbrales a usar: los del .env salvo que se pidan otros. El alto nunca
+    queda por debajo del minimo (si no, no existiria la franja 'media')."""
+    minimo = MARGEN_MINIMO if margen_minimo is None else float(margen_minimo)
+    alto = MARGEN_ALTO if margen_alto is None else float(margen_alto)
+    if margen_alto is not None and alto < minimo:
+        raise ErrorDeNegocio("El margen alto no puede ser menor que el margen minimo.")
+    return minimo, max(alto, minimo)
+
+
+def clasificar(ingreso, utilidad, margen, margen_minimo, margen_alto):
+    """alta / media / baja / perdida segun el margen; sin_datos si no hubo ni
+    ingreso ni costo en el periodo."""
+    if not ingreso and utilidad == 0:
+        return SIN_DATOS
+    if utilidad < 0:
+        return PERDIDA
+    if margen < margen_minimo:
+        return BAJA
+    if margen < margen_alto:
+        return MEDIA
+    return ALTA
+
+
+def _nombre_tipo(tipo):
+    if tipo is None:
+        return "sin_tipo"
+    return getattr(tipo, "value", tipo)
+
+
+def _paginas_producidas(contrato_id, periodo):
+    """Consumo B/N + color del periodo segun las lecturas. None si no hay
+    lectura (no se inventa un 0: el costo por pagina no se puede calcular)."""
+    try:
+        calculo = calcular_facturacion(contrato_id, periodo)
+    except ValueError:
+        return None, None, None
+    if not calculo:
+        return None, None, None
+    bn = calculo.get("consumo_bn") or 0
+    color = calculo.get("consumo_color") or 0
+    return bn + color, bn, color
+
+
+def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=None):
+    """Ingreso sin IVA, costos por tipo, utilidad, margen, valores por pagina y
+    clasificacion del contrato en el periodo. SIN guardar nada."""
+    minimo, alto = umbrales(margen_minimo, margen_alto)
+    facturas = [
+        f for f in FacturacionRepositorio.obtener_por_contrato(contrato_id, periodo)
+        if getattr(f.estado_factura, "value", f.estado_factura) != "anulada"
+    ]
     costos = CostosRepositorio.obtener_por_contrato(contrato_id, periodo)
 
     # Ingreso SIN IVA (formula 15.2): el IVA se le paga a la DIAN, no es utilidad.
-    ingreso_total = sum(ingreso_sin_iva(f) for f in facturas)
-    costo_total = sum(c.valor_total or 0 for c in costos)
-    utilidad_bruta = ingreso_total - costo_total
-    margen = (utilidad_bruta / ingreso_total * 100) if ingreso_total else 0
+    ingreso_total = round(sum(ingreso_sin_iva(f) for f in facturas), 2)
+    costo_total = round(sum(c.valor_total or 0 for c in costos), 2)
+    utilidad_bruta = round(ingreso_total - costo_total, 2)
+    margen = round(utilidad_bruta / ingreso_total * 100, 2) if ingreso_total else 0
+
+    costos_por_tipo = {}
+    for c in costos:
+        clave = _nombre_tipo(c.tipo_costo)
+        costos_por_tipo[clave] = round(costos_por_tipo.get(clave, 0) + (c.valor_total or 0), 2)
+
+    paginas, paginas_bn, paginas_color = _paginas_producidas(contrato_id, periodo)
+    ingreso_por_pagina = round(ingreso_total / paginas, 2) if paginas else None
+    costo_por_pagina = round(costo_total / paginas, 2) if paginas else None
 
     cliente_id = facturas[0].cliente_id if facturas else (costos[0].cliente_id if costos else None)
+    if cliente_id is None:
+        contrato = ContratosRepositorio.obtener_por_id(contrato_id)
+        cliente_id = contrato.cliente_id if contrato else None
 
     return {
         "contrato_id": contrato_id,
@@ -28,17 +106,40 @@ def calcular_rentabilidad(contrato_id, periodo):
         "costo_total": costo_total,
         "utilidad_bruta": utilidad_bruta,
         "margen": margen,
+        "costos_por_tipo": costos_por_tipo,
+        "paginas_producidas": paginas,
+        "paginas_bn": paginas_bn,
+        "paginas_color": paginas_color,
+        "ingreso_por_pagina": ingreso_por_pagina,
+        "costo_por_pagina": costo_por_pagina,
+        "clasificacion": clasificar(ingreso_total, utilidad_bruta, margen, minimo, alto),
         "total_facturas": len(facturas),
         "total_costos": len(costos),
+    }
+
+
+def _campos_registro(calculo):
+    """Columnas de la tabla Rentabilidad a partir de un calculo."""
+    return {
+        "periodo": calculo["periodo"],
+        "contrato_id": calculo["contrato_id"],
+        "cliente_id": calculo["cliente_id"],
+        "ingresos": calculo["ingreso_total"],
+        "costos": calculo["costo_total"],
+        "ganancia": calculo["utilidad_bruta"],
+        "porcentaje_rentabilidad": calculo["margen"],
+        "paginas_producidas": calculo["paginas_producidas"],
+        "ingreso_por_pagina": calculo["ingreso_por_pagina"],
+        "costo_por_pagina": calculo["costo_por_pagina"],
+        "clasificacion": calculo["clasificacion"],
+        "desglose_costos": json.dumps(calculo["costos_por_tipo"], ensure_ascii=False),
     }
 
 
 def generar_rentabilidad(contrato_id, periodo, forzar=False):
     #Calcula la rentabilidad del contrato/periodo y crea el registro en Rentabilidad.
     #Bloquea la creacion (ValueError) si ya existe un registro de rentabilidad para este contrato+periodo,
-    #para evitar duplicados (Rentabilidad.obtener_por_contrato sirve para esa validacion).
-    #Se puede saltar con forzar=True si de verdad se quiere otro registro para el mismo contrato+periodo.
-
+    #para evitar duplicados. Se puede saltar con forzar=True.
     calculo = calcular_rentabilidad(contrato_id, periodo)
 
     if not forzar:
@@ -49,12 +150,110 @@ def generar_rentabilidad(contrato_id, periodo, forzar=False):
                 f"para el periodo {periodo}. Usa forzar=True para crear otro de todos modos."
             )
 
-    return RentabilidadRepositorio.agregar(
-        periodo=periodo,
-        contrato_id=contrato_id,
-        cliente_id=calculo["cliente_id"],
-        ingresos=calculo["ingreso_total"],
-        costos=calculo["costo_total"],
-        ganancia=calculo["utilidad_bruta"],
-        porcentaje_rentabilidad=calculo["margen"],
-    )
+    return RentabilidadRepositorio.agregar(**_campos_registro(calculo))
+
+
+def _limites_periodo(periodo):
+    try:
+        mes, anio = (int(x) for x in periodo.split("-"))
+        if not 1 <= mes <= 12:
+            raise ValueError
+    except (ValueError, AttributeError):
+        raise ErrorDeNegocio("El periodo debe tener el formato MM-AAAA, por ejemplo 03-2026.")
+    inicio = datetime(anio, mes, 1)
+    fin = datetime(anio, mes, calendar.monthrange(anio, mes)[1], 23, 59, 59)
+    return inicio, fin
+
+
+def contratos_del_periodo(periodo):
+    """Contratos a evaluar en el mes: los que estaban vigentes (estado activo y
+    fechas que cruzan el mes) y cualquiera que tenga facturas o costos del
+    periodo, aunque ya este finalizado."""
+    inicio, fin = _limites_periodo(periodo)
+    ids_con_movimiento = {f.contrato_id for f in FacturacionRepositorio.obtener_por_periodo(periodo)}
+    ids_con_movimiento |= {c.contrato_id for c in CostosRepositorio.obtener_por_periodo(periodo)}
+
+    elegidos = []
+    for contrato in ContratosRepositorio.obtener_todos():
+        activo = (contrato.estado_contrato or "").strip().lower() == "activo"
+        vigente = (
+            activo
+            and (contrato.fecha_inicio is None or contrato.fecha_inicio <= fin)
+            and (contrato.fecha_fin is None or contrato.fecha_fin >= inicio)
+        )
+        if vigente or contrato.id in ids_con_movimiento:
+            elegidos.append(contrato)
+    return elegidos
+
+
+def _resumen(calculos, margen_minimo, margen_alto):
+    ingreso = round(sum(c["ingreso_total"] for c in calculos), 2)
+    costo = round(sum(c["costo_total"] for c in calculos), 2)
+    utilidad = round(ingreso - costo, 2)
+    por_clasificacion = {nombre: 0 for nombre in CLASIFICACIONES}
+    costos_por_tipo = {}
+    for c in calculos:
+        por_clasificacion[c["clasificacion"]] += 1
+        for tipo, valor in c["costos_por_tipo"].items():
+            costos_por_tipo[tipo] = round(costos_por_tipo.get(tipo, 0) + valor, 2)
+    return {
+        "margen_minimo": margen_minimo,
+        "margen_alto": margen_alto,
+        "total_contratos": len(calculos),
+        "ingreso_total": ingreso,
+        "costo_total": costo,
+        "utilidad_bruta": utilidad,
+        "margen": round(utilidad / ingreso * 100, 2) if ingreso else 0,
+        "por_clasificacion": por_clasificacion,
+        "costos_por_tipo": costos_por_tipo,
+        "contratos_baja_rentabilidad": por_clasificacion[BAJA] + por_clasificacion[PERDIDA],
+    }
+
+
+def calcular_mes(periodo, guardar=False, recalcular=False, margen_minimo=None, margen_alto=None):
+    """Rentabilidad de TODOS los contratos del periodo.
+
+    guardar=False: solo calcula (previsualizacion).
+    guardar=True: crea un registro por contrato; si ya existia uno del mismo
+    contrato+periodo lo deja igual (omitido), salvo recalcular=True, que lo
+    actualiza con los valores nuevos. Todo en una sola transaccion.
+    """
+    minimo, alto = umbrales(margen_minimo, margen_alto)
+    calculos = [
+        calcular_rentabilidad(c.id, periodo, minimo, alto) for c in contratos_del_periodo(periodo)
+    ]
+    calculos.sort(key=lambda c: (c["clasificacion"] == SIN_DATOS, c["margen"]))
+
+    creados = actualizados = omitidos = 0
+    if guardar:
+        db = SessionLocal()
+        try:
+            for calculo in calculos:
+                existentes = RentabilidadRepositorio.obtener_por_contrato(
+                    calculo["contrato_id"], periodo, sesion=db
+                )
+                campos = _campos_registro(calculo)
+                if not existentes:
+                    RentabilidadRepositorio.agregar(sesion=db, **campos)
+                    creados += 1
+                elif recalcular:
+                    RentabilidadRepositorio.actualizar(existentes[0].id, sesion=db, **campos)
+                    actualizados += 1
+                else:
+                    omitidos += 1
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    return {
+        "periodo": periodo,
+        "resumen": _resumen(calculos, minimo, alto),
+        "contratos": calculos,
+        "guardado": guardar,
+        "creados": creados,
+        "actualizados": actualizados,
+        "omitidos": omitidos,
+    }

@@ -333,6 +333,30 @@
                         <div id="autoFacturaPreview"></div>
                     </section>
 
+                    <section class="panel" id="rentabilidadAutomationPanel" hidden>
+                        <div class="panel__head">
+                            <div>
+                                <p class="eyebrow">Rentabilidad del mes</p>
+                                <h2>Calcular todos los contratos</h2>
+                            </div>
+                            <button type="button" class="btn btn--secondary" id="previewRentabilidadBtn">Previsualizar</button>
+                        </div>
+                        <div class="automation-grid">
+                            <label class="field">Periodo<input class="input" type="text" id="rentaPeriodo" inputmode="numeric" placeholder="MM-AAAA"></label>
+                            <label class="field">Margen mínimo (%)<input class="input" type="number" step="0.1" id="rentaMargenMinimo" placeholder="15"></label>
+                            <label class="field">Margen alto (%)<input class="input" type="number" step="0.1" id="rentaMargenAlto" placeholder="30"></label>
+                            <label class="checkbox-row">
+                                <input type="checkbox" id="rentaRecalcular">
+                                Recalcular los ya guardados
+                            </label>
+                        </div>
+                        <div class="automation-actions">
+                            <button type="button" class="btn btn--primary" id="calcularRentabilidadBtn">Calcular y guardar mes</button>
+                            <span class="muted" id="rentabilidadHint">Deja los márgenes vacíos para usar los configurados.</span>
+                        </div>
+                        <div id="rentabilidadPreview"></div>
+                    </section>
+
                     <div class="workspace">
                         <aside class="module-nav" id="tipoGroups"></aside>
 
@@ -586,6 +610,7 @@
     <script src="/static/js/auth.js"></script>
     <script src="/static/js/nav.js"></script>
     <script src="/static/js/datos.js"></script>
+    <script src="/static/js/rentabilidad.js"></script>
     <script src="/static/js/dashboard.js"></script>
     <script src="/static/js/informes.js"></script>
     <script src="/static/js/alertas.js"></script>

@@ -38,6 +38,17 @@ ORIGENES_PERMITIDOS = os.environ.get(
     "CONTINENTAL_CORS_ORIGENS", "http://127.0.0.1:5000,http://localhost:5000"
 ).split(",")
 
+# Umbrales de clasificacion de rentabilidad por contrato (paso 10, seccion 15
+# del documento). Margen = utilidad / ingreso sin IVA * 100.
+#   utilidad < 0                  -> perdida
+#   margen < MARGEN_MINIMO        -> baja
+#   margen < MARGEN_ALTO          -> media
+#   margen >= MARGEN_ALTO         -> alta
+# Se cambian en el .env sin tocar codigo; la API tambien acepta
+# ?margen_minimo=...&margen_alto=... para simular otros umbrales.
+MARGEN_MINIMO = float(os.environ.get("CONTINENTAL_MARGEN_MINIMO", "15"))
+MARGEN_ALTO = float(os.environ.get("CONTINENTAL_MARGEN_ALTO", "30"))
+
 # Limiter global de slowapi (clave = IP del cliente). Se registra en app.py
 # via app.state.limiter + SlowAPIMiddleware; se usa en routers/auth.py con
 # el decorador @limiter.limit(...) sobre /auth/login.
