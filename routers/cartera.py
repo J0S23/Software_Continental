@@ -1,9 +1,13 @@
+# Cartera calculada con facturas y pagos (ver Servicio/cartera_calculada.py).
+# Se registra ANTES de routers/datos.py, como los demas routers, para que el
+# catch-all /api/{tipo} no intercepte estas rutas.
 from typing import Optional
 
 from fastapi import APIRouter, Depends
 
 from routers.auth import get_current_user
 from Servicio.cartera_calculada import cartera_por_cliente, cartera_por_factura
+from Servicio.compromisos_pago import compromisos_evaluados
 
 router = APIRouter()
 
@@ -23,3 +27,10 @@ async def obtener_cartera_por_cliente(usuario=Depends(get_current_user)):
     """Resumen de cartera por cliente: saldo total, facturas vencidas y mora maxima."""
     clientes = sorted(cartera_por_cliente(), key=lambda c: c["saldo_pendiente"], reverse=True)
     return {"success": True, "total": len(clientes), "clientes": clientes}
+
+
+@router.get("/api/cartera-calculada/compromisos")
+async def obtener_compromisos(usuario=Depends(get_current_user)):
+    """Compromisos de pago con su estado calculado (pendiente, cumplido, incumplido, cancelado)."""
+    compromisos = sorted(compromisos_evaluados(), key=lambda c: c["fecha_compromiso"] or "")
+    return {"success": True, "total": len(compromisos), "compromisos": compromisos}
