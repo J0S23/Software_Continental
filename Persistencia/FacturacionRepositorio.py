@@ -1,4 +1,5 @@
 from base_de_datos import SessionLocal
+from Servicio.calculos_iva import calcular_iva
 from Modulos.Facturacion import Facturacion
 
 
@@ -20,21 +21,20 @@ class FacturacionRepositorio:
                 valor_mensual_base + valor_adicionales_bn + valor_adicionales_color
                 + valor_adicionales_escaneo + otros_cargos
             )
+        subtotal = round(subtotal or 0, 2)
 
         if valor_iva is None:
-            if incluye_iva:
-                # subtotal ya incluye IVA: se extrae el IVA implicito (formula inversa).
-                valor_iva = subtotal - (subtotal / (1 + porcentaje_iva / 100)) if porcentaje_iva else 0
-            else:
-                # subtotal no incluye IVA: se calcula y se suma aparte.
-                valor_iva = subtotal * (porcentaje_iva / 100) if porcentaje_iva else 0
+            # Mismo calculo que la facturacion automatica (Servicio/calculos_iva.py):
+            # si incluye_iva, el IVA se extrae del subtotal; si no, se calcula aparte.
+            _, valor_iva, _ = calcular_iva(subtotal, porcentaje_iva, incluye_iva)
 
         if total_facturado is None:
             # Si incluye_iva, subtotal ya trae el IVA adentro; si no, hay que sumarlo.
             base_con_iva = subtotal if incluye_iva else subtotal + valor_iva
-            total_facturado = (
+            total_facturado = round(
                 base_con_iva + impuesto_municipal + impuesto_departamental
-                + impuesto_pro_deporte - retenciones
+                + impuesto_pro_deporte - retenciones,
+                2,
             )
 
         db = sesion if sesion is not None else SessionLocal()
