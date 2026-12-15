@@ -464,6 +464,8 @@ function renderFacturaPreview(calculo) {
         ["Adicionales B/N", calculo.paginas_adicionales_bn],
         ["Consumo color", calculo.consumo_color],
         ["Adicionales color", calculo.paginas_adicionales_color],
+        ["Subtotal", moneda(calculo.subtotal)],
+        [calculo.incluye_iva ? `IVA ${calculo.porcentaje_iva}% (incluido)` : `IVA ${calculo.porcentaje_iva}%`, moneda(calculo.valor_iva)],
         ["Total", moneda(calculo.total_facturado)],
     ].forEach(([label, value]) => summary.appendChild(keyValue(label, value)));
     container.appendChild(summary);
