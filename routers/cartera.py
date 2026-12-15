@@ -1,0 +1,25 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends
+
+from routers.auth import get_current_user
+from Servicio.cartera_calculada import cartera_por_cliente, cartera_por_factura
+
+router = APIRouter()
+
+
+@router.get("/api/cartera-calculada/facturas")
+async def obtener_cartera_por_factura(
+    cliente_id: Optional[int] = None, solo_con_saldo: bool = True, usuario=Depends(get_current_user)
+):
+    """Estado de cuenta por factura: facturado, pagado, saldo, dias de mora y edad."""
+    facturas = cartera_por_factura(cliente_id=cliente_id, solo_con_saldo=solo_con_saldo)
+    facturas.sort(key=lambda f: f["dias_mora"], reverse=True)
+    return {"success": True, "total": len(facturas), "facturas": facturas}
+
+
+@router.get("/api/cartera-calculada/clientes")
+async def obtener_cartera_por_cliente(usuario=Depends(get_current_user)):
+    """Resumen de cartera por cliente: saldo total, facturas vencidas y mora maxima."""
+    clientes = sorted(cartera_por_cliente(), key=lambda c: c["saldo_pendiente"], reverse=True)
+    return {"success": True, "total": len(clientes), "clientes": clientes}
