@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.CarteraRepositorio import CarteraRepositorio
 from Persistencia.PagosRepositorio import PagosRepositorio
+from Persistencia.CompromisosPagoRepositorio import CompromisosPagoRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
 from Persistencia.CambiosRetiroRepositorio import CambiosRetiroRepositorio
@@ -314,6 +315,23 @@ CATALOGO_DATOS = {
                 requerido=False,
             ),
             campo("referencia", "Referencia o comprobante", requerido=False),
+            campo("observaciones", "Observaciones", requerido=False),
+        ],
+    },
+    "compromisos_pago": {
+        "etiqueta": "Compromisos de pago",
+        "modelo": CompromisosPagoRepositorio,
+        "campos": [
+            # Con factura, el cliente se toma de la factura; sin factura, el
+            # compromiso es sobre el saldo general del cliente.
+            campo("cliente_id", "Cliente", "number", requerido=False),
+            campo("factura_id", "Factura (id, opcional)", "number", requerido=False),
+            campo("valor_comprometido", "Valor comprometido", "number"),
+            campo("fecha_acuerdo", "Fecha del acuerdo", "date", requerido=False),
+            campo("fecha_compromiso", "Fecha limite de pago", "date"),
+            campo("responsable_seguimiento", "Responsable de seguimiento", requerido=False),
+            # Cumplido/incumplido se calcula con los pagos; solo la cancelacion es manual.
+            campo("cancelado", "Compromiso cancelado", "boolean", ["Si", "No"], requerido=False),
             campo("observaciones", "Observaciones", requerido=False),
         ],
     },
