@@ -34,6 +34,7 @@ comentario en el punto donde se generan; no se inventan ni se aproximan):
 from datetime import datetime, timedelta
 
 from base_de_datos import SessionLocal
+from configuracion import MARGEN_MINIMO
 from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
@@ -137,8 +138,10 @@ def informe_general(periodo):
     clientes_en_mora_ids = {c["cliente_id"] for c in resumen_cartera if c["en_mora"]}
 
     recomendaciones = []
-    if facturado_mes and margen_promedio < 15:
-        recomendaciones.append("Margen del mes por debajo del 15%: revisar costos del periodo.")
+    if facturado_mes and margen_promedio < MARGEN_MINIMO:
+        recomendaciones.append(
+            f"Margen del mes por debajo del {MARGEN_MINIMO:g}%: revisar costos del periodo."
+        )
     if clientes_en_mora_ids:
         recomendaciones.append(f"{len(clientes_en_mora_ids)} cliente(s) en mora: priorizar gestion de cobro.")
     if contratos_por_vencer:
