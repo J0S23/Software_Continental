@@ -12,20 +12,25 @@ PORCENTAJE_IVA_GENERAL = 19
 
 
 def calcular_iva(subtotal, porcentaje_iva, incluye_iva):
-    """Devuelve (base_sin_iva, valor_iva, total_con_iva) redondeados a 2 decimales."""
-    subtotal = subtotal or 0
+    """Devuelve (base_sin_iva, valor_iva, total_con_iva) redondeados a 2 decimales.
+
+    Se redondea UNA parte y la otra se saca por diferencia, para que siempre
+    se cumpla base + IVA = total al centavo. Redondear las tres por separado
+    descuadraba la factura en 0,01 en algunos valores (ej. 1.234.567,89 con
+    IVA incluido)."""
+    subtotal = round(subtotal or 0, 2)
     porcentaje = (porcentaje_iva or 0) / 100
 
     if incluye_iva:
-        base_sin_iva = subtotal / (1 + porcentaje)
-        valor_iva = subtotal - base_sin_iva
         total = subtotal
+        base_sin_iva = round(total / (1 + porcentaje), 2)
+        valor_iva = round(total - base_sin_iva, 2)
     else:
         base_sin_iva = subtotal
-        valor_iva = subtotal * porcentaje
-        total = subtotal + valor_iva
+        valor_iva = round(base_sin_iva * porcentaje, 2)
+        total = round(base_sin_iva + valor_iva, 2)
 
-    return round(base_sin_iva, 2), round(valor_iva, 2), round(total, 2)
+    return base_sin_iva, valor_iva, total
 
 
 def ingreso_sin_iva(factura):

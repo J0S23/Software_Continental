@@ -142,6 +142,17 @@ def calcular_facturacion(contrato_id, periodo):
             continue
 
         contador_anterior_bn, contador_anterior_color = _contador_anterior(lectura_anterior, asignacion)
+        # Un contador que baja es un error de lectura o un cambio de equipo sin
+        # registrar: antes daba consumo 0 sin avisar y se dejaban de cobrar paginas.
+        for nombre, actual, anterior in (
+            ("B/N", lectura_actual.contador_bn or 0, contador_anterior_bn),
+            ("color", lectura_actual.contador_color or 0, contador_anterior_color),
+        ):
+            if actual < anterior:
+                inconsistencias.append(
+                    f"El contador {nombre} del equipo {asignacion.equipo_id} bajo de {anterior} "
+                    f"a {actual}: revisa la lectura o registra el cambio de equipo."
+                )
         consumo_bn = max(0, (lectura_actual.contador_bn or 0) - contador_anterior_bn)
         consumo_color = max(0, (lectura_actual.contador_color or 0) - contador_anterior_color)
 
@@ -172,14 +183,16 @@ def calcular_facturacion(contrato_id, periodo):
     adicionales_bn = max(0, consumo_total_bn - paginas_bn_incluidas)
     adicionales_color = max(0, consumo_total_color - paginas_color_incluidas)
 
-    valor_adicional_bn = adicionales_bn * (contrato.valor_pagina_adicional_bn or 0)
-    valor_adicional_color = adicionales_color * (contrato.valor_pagina_adicional_color or 0)
+    # Redondeo a centavos: los valores son Float y sin esto aparecian
+    # subtotales como 70.30000000000001.
+    valor_adicional_bn = round(adicionales_bn * (contrato.valor_pagina_adicional_bn or 0), 2)
+    valor_adicional_color = round(adicionales_color * (contrato.valor_pagina_adicional_color or 0), 2)
 
     valor_mensual_base = contrato.valor_mensual_base or 0
     otros_cargos = contrato.otros_cargos_mensuales or 0
     # Subtotal en los mismos terminos del contrato: si el contrato dice que sus
     # valores incluyen IVA, este subtotal tambien lo incluye (ver calculos_iva.py).
-    subtotal = valor_mensual_base + valor_adicional_bn + valor_adicional_color + otros_cargos
+    subtotal = round(valor_mensual_base + valor_adicional_bn + valor_adicional_color + otros_cargos, 2)
 
     incluye_iva = bool(contrato.incluye_iva)
     porcentaje_iva = contrato.porcentaje_iva if contrato.porcentaje_iva is not None else 0
