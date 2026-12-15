@@ -29,6 +29,8 @@ from routers.facturacion_automatica import router as facturacion_automatica_rout
 from routers.adjuntos import router as adjuntos_router
 from routers.auth import router as auth_router
 from routers.salud import router as salud_router
+from routers.cartera import router as cartera_router
+from errores import ErrorDeNegocio
 
 # Se importan solo para que SQLAlchemy registre estos modelos en Base.metadata
 # antes de crear_tablas(); no se usan directamente en este archivo.
@@ -36,6 +38,7 @@ from Modulos.Cartera import Cartera  # noqa: F401
 from Modulos.Lecturas import Lecturas  # noqa: F401
 from Modulos.Rentabilidad import Rentabilidad  # noqa: F401
 from Modulos.Sedes import Sedes  # noqa: F401
+from Modulos.Pagos import Pago  # noqa: F401
 
 crear_tablas()
 
@@ -57,6 +60,13 @@ async def manejador_http_exception(request: Request, exc: StarletteHTTPException
         status_code=exc.status_code,
         content={"success": False, "detail": exc.detail},
     )
+
+
+# Reglas de negocio incumplidas (ej. un pago mayor al saldo de la factura):
+# 400 con el mensaje, para que el usuario sepa que corregir.
+@app.exception_handler(ErrorDeNegocio)
+async def manejador_error_negocio(request: Request, exc: ErrorDeNegocio):
+    return JSONResponse(status_code=400, content={"success": False, "detail": str(exc)})
 
 
 # Red de seguridad para cualquier excepcion no anticipada (bugs, fallos de
@@ -131,6 +141,7 @@ app.include_router(facturacion_automatica_router)
 app.include_router(adjuntos_router)
 app.include_router(auth_router)
 app.include_router(salud_router)
+app.include_router(cartera_router)
 app.include_router(datos.router)
 
 if __name__ == "__main__":
