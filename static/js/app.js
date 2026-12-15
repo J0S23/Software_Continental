@@ -20,6 +20,13 @@ function periodoActual() {
     return value || `${String(new Date().getMonth() + 1).padStart(2, "0")}-${new Date().getFullYear()}`;
 }
 
+// Filtro por empresa facturadora (paso 11). Devuelve "" o "empresa=..." listo
+// para pegar en la URL: con "?" si la URL no tiene query, con "&" si ya tiene.
+function filtroEmpresa(separador = "?") {
+    const empresa = $("empresaInput")?.value || "";
+    return empresa ? `${separador}empresa=${encodeURIComponent(empresa)}` : "";
+}
+
 function bindStaticEvents() {
     bind("loginForm", "submit", iniciarSesion);
     bind("registroForm", "submit", registrarUsuario);
@@ -29,6 +36,7 @@ function bindStaticEvents() {
         syncAutomationPeriod();
         refrescarVistaActual();
     });
+    bind("empresaInput", "change", refrescarVistaActual);
 
     document.querySelectorAll(".nav-link").forEach((button) => {
         button.addEventListener("click", () => cambiarVista(button.dataset.view));

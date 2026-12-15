@@ -9,10 +9,10 @@ async function cargarInformes() {
     actualizarLinksInformes(periodo);
 
     const [generalResult, anteriorResult, financieraResult, carteraResult, tecnicoResult] = await Promise.allSettled([
-        apiJson(`/api/informes/${periodo}`),
-        apiJson(`/api/informes/${periodoAnterior(periodo)}`),
-        apiJson(`/api/dashboard/${periodo}/serie-financiera?meses=6`),
-        apiJson(`/api/informes/${periodo}/cartera`),
+        apiJson(`/api/informes/${periodo}${filtroEmpresa()}`),
+        apiJson(`/api/informes/${periodoAnterior(periodo)}${filtroEmpresa()}`),
+        apiJson(`/api/dashboard/${periodo}/serie-financiera?meses=6${filtroEmpresa("&")}`),
+        apiJson(`/api/informes/${periodo}/cartera${filtroEmpresa()}`),
         apiJson(`/api/informes/${periodo}/tecnico`),
     ]);
 
@@ -137,6 +137,11 @@ function renderInformeOperacion(data) {
         ["Correctivos", data.correctivos_del_mes, entero, "risk"],
         ["Contratos por vencer", data.contratos_por_vencer, entero, "risk"],
         ["Clientes en mora", data.clientes_en_mora, entero, "risk"],
+        ["Baja rentabilidad", data.contratos_baja_rentabilidad, entero, "risk"],
+        ["Páginas B/N", data.paginas_bn, entero, "count"],
+        ["Páginas color", data.paginas_color, entero, "count"],
+        ["Páginas adicionales", data.paginas_adicionales, entero, "count"],
+        ["Contratos sin lectura", data.contratos_sin_lectura, entero, "risk"],
         ["Tóneres entregados", data.toneres_entregados, entero, "count"],
     ], "is-compact");
 }
@@ -159,8 +164,8 @@ function renderInformeRecomendaciones(items) {
 
 function actualizarLinksInformes(periodo) {
     const links = {
-        generalPdfLink: `/api/informes/${periodo}/pdf`,
-        generalExcelLink: `/api/informes/${periodo}/excel`,
+        generalPdfLink: `/api/informes/${periodo}/pdf${filtroEmpresa()}`,
+        generalExcelLink: `/api/informes/${periodo}/excel${filtroEmpresa()}`,
         carteraPdfLink: `/api/informes/${periodo}/cartera/pdf`,
         carteraExcelLink: `/api/informes/${periodo}/cartera/excel`,
         tecnicoPdfLink: `/api/informes/${periodo}/tecnico/pdf`,
