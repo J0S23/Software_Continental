@@ -10,12 +10,9 @@ from datetime import datetime, timedelta
 
 from base_de_datos import SessionLocal
 from Persistencia.AlertaEstadoRepositorio import AlertaEstadoRepositorio
-from Persistencia.CarteraRepositorio import CarteraRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
-from Modulos.enums import EstadoFactura
 from Persistencia.EquiposRepositorio import EquiposRepositorio
-from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
 from Persistencia.ServicioRepositorio import ServicioRepositorio
@@ -23,12 +20,18 @@ from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPrev
 from Modulos.enums import TipoMantenimiento
 from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
 from Persistencia.InsumosRepositorio import InsumosRepositorio
-from Servicio.reglas_cartera import esta_en_mora
+from Servicio.cartera_calculada import cartera_por_cliente, cartera_por_factura
+from Servicio.compromisos_pago import INCUMPLIDO, compromisos_evaluados
 
 UMBRAL_VENCIMIENTO_DIAS = (90, 60, 30)
 # Mas cerca del vencimiento, mas urgente.
 NIVEL_POR_UMBRAL_VENCIMIENTO = {90: "info", 60: "advertencia", 30: "critico"}
 UMBRAL_FACTURA_PROXIMA_DIAS = 7
+# Dias de mora que se toleran antes de alertar como critico (seccion 10.2:
+# "un cliente supere el limite de dias de mora permitido"). Ajustable.
+UMBRAL_DIAS_MORA_PERMITIDO = 60
+# Mora a partir de la cual la cartera de un contrato activo es critica.
+UMBRAL_DIAS_CARTERA_CRITICA = 90
 # Dias minimos esperados entre dos entregas de toner al mismo equipo.
 # Valor de partida razonable, no un dato del documento de requerimientos, se ajusta si se tiene una referencia real de rendimiento de toner.
 UMBRAL_DIAS_ENTREGA_TONER = 20
@@ -84,46 +87,90 @@ def _alertas_contratos(hoy):
 
 
 def _alertas_facturacion(hoy):
+    """Facturas vencidas o proximas a vencer que todavia tienen saldo (seccion
+    10.2). Se usa el saldo calculado con los pagos: una factura con abonos sigue
+    alertando por lo que falta, y una pagada completa ya no alerta."""
     alertas = []
-    facturas = FacturacionRepositorio.obtener_todos()
 
-    for f in facturas:
-        if f.estado_factura == EstadoFactura.PAGADA or f.estado_factura == EstadoFactura.ANULADA:
-            continue
-
-        if f.fecha_vencimiento and f.fecha_vencimiento < hoy:
+    for cuenta in cartera_por_factura(hoy, solo_con_saldo=True):
+        if cuenta["dias_mora"] > 0:
             alertas.append(_alerta(
                 "factura_vencida", "critico",
-                f"La factura {f.numero_factura} esta vencida.",
-                f.id,
+                f"La factura {cuenta['numero_factura']} esta vencida hace {cuenta['dias_mora']} dia(s) "
+                f"con saldo de {cuenta['saldo']:,.0f}.",
+                cuenta["factura_id"],
             ))
-        elif f.fecha_vencimiento and (f.fecha_vencimiento - hoy).days <= UMBRAL_FACTURA_PROXIMA_DIAS:
-            alertas.append(_alerta(
-                "factura_por_vencer", "advertencia",
-                f"La factura {f.numero_factura} vence pronto.",
-                f.id,
-            ))
+        elif cuenta["fecha_vencimiento"]:
+            dias_para_vencer = (datetime.fromisoformat(cuenta["fecha_vencimiento"]) - hoy).days
+            if dias_para_vencer <= UMBRAL_FACTURA_PROXIMA_DIAS:
+                alertas.append(_alerta(
+                    "factura_por_vencer", "advertencia",
+                    f"La factura {cuenta['numero_factura']} vence en {max(dias_para_vencer, 0)} dia(s) "
+                    f"con saldo de {cuenta['saldo']:,.0f}.",
+                    cuenta["factura_id"],
+                ))
 
     return alertas
 
 
-def _alertas_cartera():
+def _alertas_cartera(hoy):
+    """Alertas de cartera de la seccion 10.2, calculadas con facturas y pagos
+    (antes salian de la tabla "cartera", que se llenaba a mano):
+      - cliente con mas de una factura vencida;
+      - cliente que supera los dias de mora permitidos;
+      - cliente en mora (una factura vencida, dentro del limite);
+      - contrato activo con cartera critica (factura con mas de 90 dias de mora);
+      - compromiso de pago incumplido."""
     alertas = []
-    cartera = CarteraRepositorio.obtener_todos()
-    clientes_en_mora = {}
 
-    for c in cartera:
-        if not esta_en_mora(c.estado):
+    for c in cartera_por_cliente(hoy):
+        if not c["en_mora"]:
             continue
-        clientes_en_mora[c.cliente_id] = clientes_en_mora.get(c.cliente_id, 0) + 1
+        if c["facturas_vencidas"] > 1:
+            alertas.append(_alerta(
+                "cliente_varias_facturas_vencidas", "critico",
+                f"El cliente {c['cliente_id']} tiene {c['facturas_vencidas']} facturas vencidas "
+                f"(saldo {c['saldo_pendiente']:,.0f}).",
+                c["cliente_id"],
+            ))
+        if c["dias_mora_max"] > UMBRAL_DIAS_MORA_PERMITIDO:
+            alertas.append(_alerta(
+                "cliente_mora_excede_limite", "critico",
+                f"El cliente {c['cliente_id']} lleva {c['dias_mora_max']} dias de mora "
+                f"(limite permitido: {UMBRAL_DIAS_MORA_PERMITIDO}).",
+                c["cliente_id"],
+            ))
+        if c["facturas_vencidas"] == 1 and c["dias_mora_max"] <= UMBRAL_DIAS_MORA_PERMITIDO:
+            alertas.append(_alerta(
+                "cliente_en_mora", "advertencia",
+                f"El cliente {c['cliente_id']} tiene una factura vencida hace {c['dias_mora_max']} dia(s).",
+                c["cliente_id"],
+            ))
 
-    for cliente_id, cantidad in clientes_en_mora.items():
-        nivel = "critico" if cantidad > 1 else "advertencia"
+    contratos_activos = {c.id: c for c in ContratosRepositorio.obtener_activos()}
+    contratos_criticos = {}
+    for cuenta in cartera_por_factura(hoy, solo_con_saldo=True):
+        if cuenta["contrato_id"] in contratos_activos and cuenta["dias_mora"] > UMBRAL_DIAS_CARTERA_CRITICA:
+            contratos_criticos[cuenta["contrato_id"]] = max(
+                contratos_criticos.get(cuenta["contrato_id"], 0), cuenta["dias_mora"]
+            )
+    for contrato_id, dias in contratos_criticos.items():
         alertas.append(_alerta(
-            "cliente_en_mora", nivel,
-            f"El cliente {cliente_id} tiene {cantidad} registro(s) de cartera en mora.",
-            cliente_id,
+            "contrato_cartera_critica", "critico",
+            f"El contrato activo {contratos_activos[contrato_id].numero_contrato} tiene cartera "
+            f"con {dias} dias de mora.",
+            contrato_id,
         ))
+
+    for compromiso in compromisos_evaluados(hoy):
+        if compromiso["estado"] == INCUMPLIDO:
+            alertas.append(_alerta(
+                "compromiso_incumplido", "critico",
+                f"El cliente {compromiso['cliente_id']} incumplio el compromiso de pagar "
+                f"{compromiso['valor_comprometido']:,.0f} antes del {compromiso['fecha_compromiso'][:10]} "
+                f"(pago {compromiso['valor_pagado']:,.0f}).",
+                compromiso["id"],
+            ))
 
     return alertas
 
@@ -336,7 +383,7 @@ def generar_alertas(incluir_descartadas=False):
     alertas = (
         _alertas_contratos(hoy)
         + _alertas_facturacion(hoy)
-        + _alertas_cartera()
+        + _alertas_cartera(hoy)
         + _alertas_equipos()
         + _alertas_lecturas()
         + _alertas_toner()

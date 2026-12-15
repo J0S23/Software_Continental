@@ -39,6 +39,7 @@ from Modulos.Lecturas import Lecturas  # noqa: F401
 from Modulos.Rentabilidad import Rentabilidad  # noqa: F401
 from Modulos.Sedes import Sedes  # noqa: F401
 from Modulos.Pagos import Pago  # noqa: F401
+from Modulos.CompromisosPago import CompromisoPago  # noqa: F401
 
 crear_tablas()
 

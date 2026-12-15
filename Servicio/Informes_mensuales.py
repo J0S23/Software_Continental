@@ -47,6 +47,7 @@ from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPrev
 from Modulos.enums import TipoMantenimiento
 from Persistencia.PagosRepositorio import PagosRepositorio
 from Servicio.cartera_calculada import cartera_por_cliente, estado_cuenta_factura
+from Servicio.compromisos_pago import INCUMPLIDO, PENDIENTE, compromisos_evaluados
 from Servicio.calculos_iva import ingreso_sin_iva
 
 # Que tipos de costo cuentan como "costos tecnicos" para el informe tecnico.
@@ -316,8 +317,16 @@ def informe_cartera(periodo):
     La cartera es acumulada: muestra todo lo que se debe HOY, no solo lo
     facturado en el periodo (una factura de hace tres meses sin pagar sigue
     siendo cartera). El periodo queda en la respuesta como referencia del informe."""
+    compromisos_por_cliente = {}
+    for compromiso in compromisos_evaluados():
+        compromisos_por_cliente.setdefault(compromiso["cliente_id"], []).append(compromiso)
+
     clientes = []
     for datos in cartera_por_cliente():
+        compromisos = compromisos_por_cliente.get(datos["cliente_id"], [])
+        abiertos = [c for c in compromisos if c["estado"] in (PENDIENTE, INCUMPLIDO)]
+        # Responsable del compromiso abierto mas proximo a vencer.
+        abiertos.sort(key=lambda c: c["fecha_compromiso"] or "")
         clientes.append({
             "cliente_id": datos["cliente_id"],
             "facturas_emitidas": datos["facturas_emitidas"],
@@ -326,8 +335,9 @@ def informe_cartera(periodo):
             "saldo_pendiente": datos["saldo_pendiente"],
             "dias_mora_max": datos["dias_mora_max"],
             "estado": datos["estado_cartera"],
-            # Paso 9 del plan (compromisos de pago).
-            "compromisos_pago": None,
+            "compromisos_pago": len([c for c in abiertos if c["estado"] == PENDIENTE]),
+            "compromisos_incumplidos": len([c for c in abiertos if c["estado"] == INCUMPLIDO]),
+            "responsable_seguimiento": abiertos[0]["responsable_seguimiento"] if abiertos else None,
         })
     clientes.sort(key=lambda c: c["saldo_pendiente"], reverse=True)
 

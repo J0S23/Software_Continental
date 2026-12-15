@@ -27,6 +27,12 @@ contexto_password = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 @pytest.fixture(scope="session", autouse=True)
 def preparar_base_datos():
+    # Si una corrida anterior se corto (o Windows no dejo borrar el archivo),
+    # queda un test_continental.db con el esquema VIEJO. crear_tablas() no
+    # agrega columnas a tablas que ya existen, asi que hay que empezar limpio.
+    motor.dispose()
+    if RUTA_BD_PRUEBA.exists():
+        RUTA_BD_PRUEBA.unlink()
     crear_tablas()
     yield
     # Sin dispose() el engine deja el archivo sqlite abierto y unlink() falla
