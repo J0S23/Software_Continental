@@ -8,8 +8,8 @@
 //     exige Administrador general en el propio backend).
 //   - Eliminar: solo Administrador general, sin excepción.
 //   - "usuarios": solo Administrador general puede crear/editar.
-//   - Cualquier otro tipo que no aparezca en PERMISOS_CREAR_EDITAR (hoy solo
-//     "cartera") queda cerrado a no-administradores: falla cerrado.
+//   - Cualquier otro tipo que no aparezca en PERMISOS_CREAR_EDITAR queda
+//     cerrado a no-administradores: falla cerrado.
 
 const ADMIN_ROLE = "Administrador general";
 
@@ -29,7 +29,7 @@ const ROLE_OPTIONS = [
 const HIDDEN_DATA_TYPES = new Set(["usuarios"]);
 const IMPORTABLE_TYPES = new Set([
     "clientes", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
-    "facturacion", "costos", "cartera", "rentabilidad",
+    "facturacion", "pagos", "costos", "cartera", "rentabilidad",
     "mantenimientos_preventivos", "servicios", "cambios_retiros", "equipos_respaldo",
     "tipos_insumo", "insumos", "entregas_toner", "repuestos",
 ]);
@@ -53,6 +53,8 @@ const PERMISOS_CREAR_EDITAR = {
     entregas_toner: ["Logística / almacén", "Servicio técnico"],
     costos: ["Subgerencia financiera", "Servicio técnico", "Logística / almacén"],
     facturacion: ["Facturación", "Subgerencia financiera"],
+    cartera: ["Cartera", "Subgerencia financiera"],
+    pagos: ["Cartera", "Facturación", "Subgerencia financiera"],
     rentabilidad: ["Subgerencia financiera"],
 };
 
@@ -76,7 +78,7 @@ function vistaPermitida(view) {
 // menú, pero comparten la misma plantilla de "workspace" (#view-datos).
 const DATA_GROUP_VIEWS = [
     { view: "base_comercial", title: "Base comercial", eyebrow: "Clientes y contratos", keys: ["clientes", "sedes", "contratos", "contrato_equipos", "equipos"] },
-    { view: "operacion_mensual", title: "Operación mensual", eyebrow: "Lecturas y facturación", keys: ["lecturas", "facturacion", "cartera", "costos", "rentabilidad"] },
+    { view: "operacion_mensual", title: "Operación mensual", eyebrow: "Lecturas y facturación", keys: ["lecturas", "facturacion", "pagos", "cartera", "costos", "rentabilidad"] },
     { view: "servicio_tecnico", title: "Servicio técnico", eyebrow: "Mantenimiento y soporte", keys: ["servicios", "mantenimientos_preventivos", "cambios_retiros", "equipos_respaldo"] },
     { view: "inventario", title: "Inventario", eyebrow: "Insumos y repuestos", keys: ["tipos_insumo", "insumos", "entregas_toner", "repuestos"] },
 ];

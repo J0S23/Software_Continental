@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.CarteraRepositorio import CarteraRepositorio
+from Persistencia.PagosRepositorio import PagosRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
 from Persistencia.CambiosRetiroRepositorio import CambiosRetiroRepositorio
@@ -295,6 +296,25 @@ CATALOGO_DATOS = {
                     "pagada",
                 ],
             ),
+        ],
+    },
+    "pagos": {
+        "etiqueta": "Pagos",
+        "modelo": PagosRepositorio,
+        "campos": [
+            # Cliente y contrato se toman solos de la factura (ver PagosRepositorio).
+            campo("factura_id", "Factura (id)", "number"),
+            campo("fecha_pago", "Fecha de pago", "date"),
+            campo("valor", "Valor pagado", "number"),
+            campo(
+                "medio_pago",
+                "Medio de pago",
+                "select",
+                ["transferencia", "consignacion", "cheque", "efectivo", "tarjeta", "otro"],
+                requerido=False,
+            ),
+            campo("referencia", "Referencia o comprobante", requerido=False),
+            campo("observaciones", "Observaciones", requerido=False),
         ],
     },
     "entregas_toner": {

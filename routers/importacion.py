@@ -32,7 +32,7 @@ router = APIRouter()
 # deberian poblarse por lote sin mas control.
 TIPOS_IMPORTABLES = {
     "clientes", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
-    "facturacion", "costos", "cartera", "rentabilidad",
+    "facturacion", "pagos", "costos", "cartera", "rentabilidad",
     "mantenimientos_preventivos", "servicios", "cambios_retiros", "equipos_respaldo",
     "tipos_insumo", "insumos", "entregas_toner", "repuestos",
 }

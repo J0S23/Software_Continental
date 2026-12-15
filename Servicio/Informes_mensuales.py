@@ -34,12 +34,10 @@ comentario en el punto donde se generan; no se inventan ni se aproximan):
 from datetime import datetime, timedelta
 
 from base_de_datos import SessionLocal
-from Servicio.reglas_cartera import esta_en_mora
-from Persistencia.CarteraRepositorio import CarteraRepositorio
 from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
-from Modulos.enums import EstadoFactura, TipoCosto
+from Modulos.enums import TipoCosto
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
@@ -47,6 +45,8 @@ from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
 from Persistencia.ServicioRepositorio import ServicioRepositorio
 from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
 from Modulos.enums import TipoMantenimiento
+from Persistencia.PagosRepositorio import PagosRepositorio
+from Servicio.cartera_calculada import cartera_por_cliente, estado_cuenta_factura
 from Servicio.calculos_iva import ingreso_sin_iva
 
 # Que tipos de costo cuentan como "costos tecnicos" para el informe tecnico.
@@ -75,6 +75,7 @@ def _parse_periodo(periodo):
 def _en_periodo(fecha, mes, anio):
     return bool(fecha) and fecha.month == mes and fecha.year == anio
 
+
 def _es_activo(estado, valor="activo"):
     """Compara un estado guardado como texto libre sin importar mayusculas ni espacios."""
     return (estado or "").strip().lower() == valor
@@ -90,31 +91,34 @@ def informe_general(periodo):
     equipos = EquiposRepositorio.obtener_todos()
     costos = CostosRepositorio.obtener_por_periodo(periodo)
     facturas = FacturacionRepositorio.obtener_por_periodo(periodo)
-    cartera = CarteraRepositorio.obtener_todos()
     entregas_toner = EntregasTonerRepositorio.obtener_por_periodo(periodo)
 
     facturado_mes = sum(f.total_facturado or 0 for f in facturas)
-    recaudado_mes = sum(
-        f.total_facturado or 0 for f in facturas if f.estado_factura == EstadoFactura.PAGADA
-    )
+    # Recaudo real del mes: pagos RECIBIDOS en el mes (por fecha de pago), sin
+    # importar de que periodo es la factura. Antes se sumaban las facturas del
+    # periodo marcadas "pagada", que no dice cuanto dinero entro ni cuando.
+    recaudado_mes = sum(p.valor or 0 for p in PagosRepositorio.obtener_por_mes(mes, anio))
     costos_mes = sum(c.valor_total or 0 for c in costos)
     toneres_entregados = sum(e.cantidad or 0 for e in entregas_toner)
 
     # Utilidad y margen del MES COMPLETO: ingresos de todas las facturas del
     # periodo menos todos los costos del periodo. Antes se tomaba el ultimo
-    # registro de Rentabilidad del periodo, que es el de UN solo contrato.
-    # El ingreso se toma SIN IVA (formula 15.2 del documento).
+    # registro de Rentabilidad del periodo, que es el de UN solo contrato, y
+    # se mostraba como si fuera la utilidad de toda la empresa.
+    # El ingreso se toma SIN IVA (el IVA no es de la empresa, se le paga a la
+    # DIAN), igual que pide la formula 15.2 del documento.
     ingresos_sin_iva = sum(ingreso_sin_iva(f) for f in facturas)
     utilidad_bruta = ingresos_sin_iva - costos_mes
     margen_promedio = (utilidad_bruta / ingresos_sin_iva * 100) if ingresos_sin_iva else 0
 
-    cartera_pendiente = sum(
-        c.monto or 0 for c in cartera if (c.estado or "").strip().lower() != "pagada"
-    )
+    # Cartera calculada con facturas y pagos (Servicio/cartera_calculada.py):
+    # saldo de todas las facturas no anuladas, a hoy. Antes salia de la tabla
+    # "cartera", que se llenaba a mano.
+    resumen_cartera = cartera_por_cliente()
+    cartera_pendiente = sum(c["saldo_pendiente"] for c in resumen_cartera)
 
     hoy = datetime.utcnow()
     limite = hoy + timedelta(days=60)
-
     contratos_activos = [c for c in contratos if _es_activo(c.estado_contrato)]
     clientes_activos = [
         c for c in clientes
@@ -128,7 +132,8 @@ def informe_general(periodo):
         c for c in contratos_activos if c.fecha_fin and hoy <= c.fecha_fin <= limite
     ]
 
-    clientes_en_mora_ids = {c.cliente_id for c in cartera if esta_en_mora(c.estado)}
+    # Cliente en mora = tiene al menos una factura vencida con saldo.
+    clientes_en_mora_ids = {c["cliente_id"] for c in resumen_cartera if c["en_mora"]}
 
     recomendaciones = []
     if facturado_mes and margen_promedio < 15:
@@ -153,8 +158,12 @@ def informe_general(periodo):
 
     return {
         "periodo": periodo,
+        # Seccion 16.1: contratos y clientes ACTIVOS (antes contaba todos,
+        # incluidos finalizados, cancelados, prospectos e inactivos).
         "total_contratos": len(contratos_activos),
         "total_clientes": len(clientes_activos),
+        # total_equipos sigue siendo el inventario completo; el desglose por
+        # estado que pide el documento va en las tres claves siguientes.
         "total_equipos": len(equipos),
         "equipos_instalados": len(equipos_instalados),
         "equipos_disponibles": len(equipos_disponibles),
@@ -211,9 +220,12 @@ def informe_por_cliente(periodo, cliente_id):
     )
     paginas_adicionales = max(0, consumo - paginas_incluidas)
 
-    facturado = sum(f.total_facturado or 0 for f in facturas)
-    pagado = sum(f.total_facturado or 0 for f in facturas if f.estado_factura == EstadoFactura.PAGADA)
-    saldo = facturado - pagado
+    # Pagado y saldo de las facturas del periodo, segun los pagos registrados
+    # (antes una factura contaba como pagada completa solo si estaba marcada asi).
+    cuentas = [estado_cuenta_factura(f, PagosRepositorio.obtener_por_factura(f.id)) for f in facturas]
+    facturado = sum(c["valor_facturado"] for c in cuentas)
+    pagado = sum(c["valor_pagado"] for c in cuentas)
+    saldo = sum(c["saldo"] for c in cuentas)
     costos_total = sum(c.valor_total or 0 for c in costos)
     # Utilidad sobre el ingreso SIN IVA (el IVA facturado no es ingreso de la empresa).
     ingresos = sum(ingreso_sin_iva(f) for f in facturas)
@@ -298,45 +310,30 @@ def informe_por_equipo(periodo, equipo_id):
 
 
 def informe_cartera(periodo):
-    """Facturas emitidas/pagadas/vencidas, saldo y dias de mora por cliente en el periodo."""
-    facturas = FacturacionRepositorio.obtener_por_periodo(periodo)
-    hoy = datetime.utcnow()
+    """Cartera por cliente (seccion 16.4): facturas emitidas, pagadas y vencidas,
+    saldo y dias de mora, calculados con facturas y pagos.
 
-    por_cliente = {}
-    for f in facturas:
-        datos = por_cliente.setdefault(
-            f.cliente_id,
-            {
-                "cliente_id": f.cliente_id,
-                "facturas_emitidas": 0,
-                "facturas_pagadas": 0,
-                "facturas_vencidas": 0,
-                "saldo_pendiente": 0,
-                "dias_mora_max": 0,
-                "estado": "al_dia",
-                "compromisos_pago": None,
-            },
-        )
-        datos["facturas_emitidas"] += 1
-
-        if f.estado_factura == EstadoFactura.PAGADA:
-            datos["facturas_pagadas"] += 1
-            continue
-
-        datos["saldo_pendiente"] += f.total_facturado or 0
-        vencida = f.estado_factura == EstadoFactura.VENCIDA or (
-            f.fecha_vencimiento and f.fecha_vencimiento < hoy
-        )
-        if vencida:
-            datos["facturas_vencidas"] += 1
-            datos["estado"] = "en_mora"
-            if f.fecha_vencimiento:
-                dias_mora = (hoy - f.fecha_vencimiento).days
-                datos["dias_mora_max"] = max(datos["dias_mora_max"], dias_mora)
+    La cartera es acumulada: muestra todo lo que se debe HOY, no solo lo
+    facturado en el periodo (una factura de hace tres meses sin pagar sigue
+    siendo cartera). El periodo queda en la respuesta como referencia del informe."""
+    clientes = []
+    for datos in cartera_por_cliente():
+        clientes.append({
+            "cliente_id": datos["cliente_id"],
+            "facturas_emitidas": datos["facturas_emitidas"],
+            "facturas_pagadas": datos["facturas_pagadas"],
+            "facturas_vencidas": datos["facturas_vencidas"],
+            "saldo_pendiente": datos["saldo_pendiente"],
+            "dias_mora_max": datos["dias_mora_max"],
+            "estado": datos["estado_cartera"],
+            # Paso 9 del plan (compromisos de pago).
+            "compromisos_pago": None,
+        })
+    clientes.sort(key=lambda c: c["saldo_pendiente"], reverse=True)
 
     return {
         "periodo": periodo,
-        "clientes": list(por_cliente.values()),
+        "clientes": clientes,
     }
 
 

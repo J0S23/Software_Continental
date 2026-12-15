@@ -40,6 +40,7 @@ PERMISOS_CREAR_EDITAR = {
     },
     "facturacion": {RolUsuario.FACTURACION, RolUsuario.SUBGERENCIA_FINANCIERA},
     "cartera": {RolUsuario.CARTERA, RolUsuario.SUBGERENCIA_FINANCIERA},
+    "pagos": {RolUsuario.CARTERA, RolUsuario.FACTURACION, RolUsuario.SUBGERENCIA_FINANCIERA},
     "rentabilidad": {RolUsuario.SUBGERENCIA_FINANCIERA},
 }
 
