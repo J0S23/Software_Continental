@@ -7,6 +7,8 @@
 # devuelve None (bloqueada, ver docstring de Servicio/Dashboard.py) porque
 # Equipos no tiene cliente_id/contrato_id historico por lectura. Exponerla
 # hoy solo daria un endpoint que nunca trae datos utiles.
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from routers.auth import get_current_user
@@ -24,17 +26,20 @@ from Servicio.Dashboard import (
 router = APIRouter()
 
 @router.get("/api/dashboard/{periodo}")
-async def obtener_dashboard(periodo: str, usuario=Depends(get_current_user)):
+async def obtener_dashboard(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
+    # empresa: "Continental Ltda.", "Asesorías y Servicios Continental" u "Otra" (vacio = todas).
     try:
-        return {"success": True, "dashboard": dashboard_snapshot(periodo)}
+        return {"success": True, "dashboard": dashboard_snapshot(periodo, empresa)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/api/dashboard/{periodo}/serie-financiera")
-async def obtener_serie_financiera(periodo: str, meses: int = 6, usuario=Depends(get_current_user)):
+async def obtener_serie_financiera(
+    periodo: str, meses: int = 6, empresa: Optional[str] = None, usuario=Depends(get_current_user)
+):
     try:
-        return {"success": True, "serie": serie_financiera(periodo, meses)}
+        return {"success": True, "serie": serie_financiera(periodo, meses, empresa)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

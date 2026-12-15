@@ -15,6 +15,7 @@ from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.RentabilidadRepositorio import RentabilidadRepositorio
 from Servicio.calculos_iva import ingreso_sin_iva
 from Servicio.FacturacionAutomatica import calcular_facturacion
+from Servicio.filtro_empresa import ids_contratos_de_empresa, normalizar_empresa
 
 ALTA = "alta"
 MEDIA = "media"
@@ -55,17 +56,25 @@ def _nombre_tipo(tipo):
 
 
 def _paginas_producidas(contrato_id, periodo):
-    """Consumo B/N + color del periodo segun las lecturas. None si no hay
-    lectura (no se inventa un 0: el costo por pagina no se puede calcular)."""
+    """Consumo del periodo segun las lecturas: {"total", "bn", "color",
+    "adicionales_bn", "adicionales_color"}. Todo None si no hay lectura (no se
+    inventa un 0: el costo por pagina no se puede calcular)."""
+    vacio = dict.fromkeys(["total", "bn", "color", "adicionales_bn", "adicionales_color"])
     try:
         calculo = calcular_facturacion(contrato_id, periodo)
     except ValueError:
-        return None, None, None
+        return vacio
     if not calculo:
-        return None, None, None
+        return vacio
     bn = calculo.get("consumo_bn") or 0
     color = calculo.get("consumo_color") or 0
-    return bn + color, bn, color
+    return {
+        "total": bn + color,
+        "bn": bn,
+        "color": color,
+        "adicionales_bn": calculo.get("paginas_adicionales_bn") or 0,
+        "adicionales_color": calculo.get("paginas_adicionales_color") or 0,
+    }
 
 
 def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=None):
@@ -89,7 +98,8 @@ def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=
         clave = _nombre_tipo(c.tipo_costo)
         costos_por_tipo[clave] = round(costos_por_tipo.get(clave, 0) + (c.valor_total or 0), 2)
 
-    paginas, paginas_bn, paginas_color = _paginas_producidas(contrato_id, periodo)
+    consumo = _paginas_producidas(contrato_id, periodo)
+    paginas = consumo["total"]
     ingreso_por_pagina = round(ingreso_total / paginas, 2) if paginas else None
     costo_por_pagina = round(costo_total / paginas, 2) if paginas else None
 
@@ -108,8 +118,10 @@ def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=
         "margen": margen,
         "costos_por_tipo": costos_por_tipo,
         "paginas_producidas": paginas,
-        "paginas_bn": paginas_bn,
-        "paginas_color": paginas_color,
+        "paginas_bn": consumo["bn"],
+        "paginas_color": consumo["color"],
+        "paginas_adicionales_bn": consumo["adicionales_bn"],
+        "paginas_adicionales_color": consumo["adicionales_color"],
         "ingreso_por_pagina": ingreso_por_pagina,
         "costo_por_pagina": costo_por_pagina,
         "clasificacion": clasificar(ingreso_total, utilidad_bruta, margen, minimo, alto),
@@ -165,16 +177,24 @@ def _limites_periodo(periodo):
     return inicio, fin
 
 
-def contratos_del_periodo(periodo):
+def contratos_del_periodo(periodo, empresa=None):
     """Contratos a evaluar en el mes: los que estaban vigentes (estado activo y
     fechas que cruzan el mes) y cualquiera que tenga facturas o costos del
-    periodo, aunque ya este finalizado."""
+    periodo, aunque ya este finalizado. Con 'empresa', solo los de esa empresa
+    (ver Servicio/filtro_empresa.py)."""
     inicio, fin = _limites_periodo(periodo)
-    ids_con_movimiento = {f.contrato_id for f in FacturacionRepositorio.obtener_por_periodo(periodo)}
+    empresa = normalizar_empresa(empresa)
+    facturas_periodo = FacturacionRepositorio.obtener_por_periodo(periodo)
+    ids_con_movimiento = {f.contrato_id for f in facturas_periodo}
     ids_con_movimiento |= {c.contrato_id for c in CostosRepositorio.obtener_por_periodo(periodo)}
 
+    contratos = ContratosRepositorio.obtener_todos()
+    ids_empresa = ids_contratos_de_empresa(contratos, facturas_periodo, empresa)
+
     elegidos = []
-    for contrato in ContratosRepositorio.obtener_todos():
+    for contrato in contratos:
+        if contrato.id not in ids_empresa:
+            continue
         activo = (contrato.estado_contrato or "").strip().lower() == "activo"
         vigente = (
             activo
@@ -207,10 +227,16 @@ def _resumen(calculos, margen_minimo, margen_alto):
         "por_clasificacion": por_clasificacion,
         "costos_por_tipo": costos_por_tipo,
         "contratos_baja_rentabilidad": por_clasificacion[BAJA] + por_clasificacion[PERDIDA],
+        "paginas_bn": sum(c["paginas_bn"] or 0 for c in calculos),
+        "paginas_color": sum(c["paginas_color"] or 0 for c in calculos),
+        "paginas_adicionales_bn": sum(c["paginas_adicionales_bn"] or 0 for c in calculos),
+        "paginas_adicionales_color": sum(c["paginas_adicionales_color"] or 0 for c in calculos),
+        "contratos_sin_lectura": sum(1 for c in calculos if c["paginas_producidas"] is None),
     }
 
 
-def calcular_mes(periodo, guardar=False, recalcular=False, margen_minimo=None, margen_alto=None):
+def calcular_mes(periodo, guardar=False, recalcular=False, margen_minimo=None, margen_alto=None,
+                 empresa=None):
     """Rentabilidad de TODOS los contratos del periodo.
 
     guardar=False: solo calcula (previsualizacion).
@@ -220,7 +246,8 @@ def calcular_mes(periodo, guardar=False, recalcular=False, margen_minimo=None, m
     """
     minimo, alto = umbrales(margen_minimo, margen_alto)
     calculos = [
-        calcular_rentabilidad(c.id, periodo, minimo, alto) for c in contratos_del_periodo(periodo)
+        calcular_rentabilidad(c.id, periodo, minimo, alto)
+        for c in contratos_del_periodo(periodo, empresa)
     ]
     calculos.sort(key=lambda c: (c["clasificacion"] == SIN_DATOS, c["margen"]))
 
