@@ -9,15 +9,15 @@ async function cargarDashboard() {
         ingresosClienteResult, rentabilidadClienteResult, correctivosEquipoResult, toneresClienteResult,
         informeResult, alertasResult,
     ] = await Promise.allSettled([
-        apiJson(`/api/dashboard/${periodo}`),
-        apiJson(`/api/dashboard/${periodo}/serie-financiera?meses=6`),
+        apiJson(`/api/dashboard/${periodo}${filtroEmpresa()}`),
+        apiJson(`/api/dashboard/${periodo}/serie-financiera?meses=6${filtroEmpresa("&")}`),
         apiJson(`/api/dashboard/${periodo}/costos-por-tipo?meses=6`),
         apiJson(`/api/dashboard/${periodo}/cartera-por-edad?meses=6`),
         apiJson(`/api/dashboard/${periodo}/ingresos-por-cliente?meses=6`),
         apiJson(`/api/dashboard/${periodo}/rentabilidad-por-cliente?meses=6`),
         apiJson(`/api/dashboard/${periodo}/correctivos-por-equipo?meses=6`),
         apiJson(`/api/dashboard/${periodo}/toneres-por-cliente?meses=6`),
-        apiJson(`/api/informes/${periodo}`),
+        apiJson(`/api/informes/${periodo}${filtroEmpresa()}`),
         apiJson("/api/alertas"),
     ]);
 
@@ -79,6 +79,9 @@ function renderKpis(data) {
         ["En reparación", data.equipos_en_reparacion, entero, "risk"],
         ["Clientes en mora", data.clientes_en_mora, entero, "risk"],
         ["Contratos por vencer", data.contratos_por_vencer, entero, "risk"],
+        ["Baja rentabilidad", data.contratos_baja_rentabilidad, entero, "risk"],
+        ["Páginas producidas", data.paginas_producidas, entero, "count"],
+        ["Páginas adicionales", data.paginas_adicionales, entero, "count"],
         ["Tóneres entregados", data.toneres_entregados_mes, entero, "count"],
     ], "is-compact");
 }

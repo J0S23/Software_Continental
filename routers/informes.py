@@ -1,6 +1,8 @@
 # Endpoints JSON de los informes mensuales. Las funciones de calculo ya existen en
 # Servicio/Informes_mensuales.py; este router solo las expone via HTTP.
 # Requieren sesion iniciada porque traen datos financieros y de cartera.
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from routers.auth import get_current_user
@@ -15,9 +17,10 @@ from Servicio.Informes_mensuales import (
 router = APIRouter()
 
 @router.get("/api/informes/{periodo}")
-async def obtener_informe_general(periodo: str, usuario=Depends(get_current_user)):
+async def obtener_informe_general(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
+    # empresa (opcional): filtra lo financiero por empresa facturadora.
     try:
-        return {"success": True, "informe": informe_general(periodo)}
+        return {"success": True, "informe": informe_general(periodo, empresa)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -51,9 +54,9 @@ async def obtener_informe_equipo(periodo: str, equipo_id: int, usuario=Depends(g
 
 
 @router.get("/api/informes/{periodo}/cartera")
-async def obtener_informe_cartera(periodo: str, usuario=Depends(get_current_user)):
+async def obtener_informe_cartera(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
     try:
-        return {"success": True, "informe": informe_cartera(periodo)}
+        return {"success": True, "informe": informe_cartera(periodo, empresa)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

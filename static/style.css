@@ -644,6 +644,9 @@ img, svg { display: block; max-width: 100%; }
 
 .period-field .input { min-height: 38px; }
 
+.empresa-field { width: 220px; }
+.empresa-field .select { min-height: 38px; }
+
 .view-stack {
     display: grid;
     gap: var(--sp-5);
@@ -1238,7 +1241,7 @@ dialog.dialog::backdrop { background: rgba(12, 20, 38, 0.45); }
         flex-direction: column;
     }
     .topbar__actions, .section-actions { width: 100%; }
-    .period-field { width: 100%; }
+    .period-field, .empresa-field { width: 100%; }
     .form-grid, .automation-grid, .preview-grid { grid-template-columns: 1fr; }
 }
 

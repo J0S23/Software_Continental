@@ -65,8 +65,9 @@ def estado_cuenta_factura(factura, pagos_factura, hoy=None):
     }
 
 
-def cartera_por_factura(hoy=None, cliente_id=None, solo_con_saldo=False):
-    """Estado de cuenta de todas las facturas (excepto anuladas)."""
+def cartera_por_factura(hoy=None, cliente_id=None, solo_con_saldo=False, empresa=None):
+    """Estado de cuenta de todas las facturas (excepto anuladas). Con
+    'empresa' (EmpresaFacturadora) solo las facturas emitidas por esa empresa."""
     hoy = hoy or datetime.utcnow()
     facturas = (
         FacturacionRepositorio.obtener_por_cliente(cliente_id) if cliente_id
@@ -81,6 +82,8 @@ def cartera_por_factura(hoy=None, cliente_id=None, solo_con_saldo=False):
     for f in facturas:
         if f.estado_factura == EstadoFactura.ANULADA:
             continue
+        if empresa is not None and f.empresa_factura != empresa:
+            continue
         cuenta = estado_cuenta_factura(f, pagos_por_factura.get(f.id, []), hoy)
         if solo_con_saldo and cuenta["saldo"] == 0:
             continue
@@ -88,11 +91,11 @@ def cartera_por_factura(hoy=None, cliente_id=None, solo_con_saldo=False):
     return resultado
 
 
-def cartera_por_cliente(hoy=None):
+def cartera_por_cliente(hoy=None, empresa=None):
     """Resumen por cliente: facturas, saldo total, facturas vencidas, mora maxima
     y estado (el de su factura mas atrasada)."""
     por_cliente = {}
-    for cuenta in cartera_por_factura(hoy):
+    for cuenta in cartera_por_factura(hoy, empresa=empresa):
         datos = por_cliente.setdefault(cuenta["cliente_id"], {
             "cliente_id": cuenta["cliente_id"],
             "facturas_emitidas": 0,

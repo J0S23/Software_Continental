@@ -19,9 +19,6 @@ Informes_mensuales.py (no se inventan ni se aproximan):
     Informes_mensuales).
   - Toneres por cliente: no existe un registro transaccional de entrega
     de toner con cantidad, fecha y cliente (punto 2 de Informes_mensuales).
-  - Contratos con baja rentabilidad: Rentabilidad no tiene contrato_id
-    (punto 6 de Informes_mensuales); se expone tal cual lo devuelve
-    informe_general().
   - Correctivos por equipo: el proyecto no tiene modelo de mantenimiento
     (punto 8 de Informes_mensuales).
 """
@@ -30,7 +27,6 @@ from datetime import datetime
 
 from base_de_datos import SessionLocal
 from Persistencia.ClientesRepositorio import ClientesRepositorio
-from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
 from Modulos.enums import EstadoFactura
 from Persistencia.EquiposRepositorio import EquiposRepositorio
@@ -65,22 +61,23 @@ def _periodos_hacia_atras(periodo_final, meses):
     return periodos
 
 
-def dashboard_snapshot(periodo):
+def dashboard_snapshot(periodo, empresa=None):
     """Indicadores puntuales del mes actual.
 
     Reutiliza informe_general() para lo que ya calcula (facturado,
     recaudado, cartera, costos, utilidad, margen, contratos por vencer,
-    contratos con baja rentabilidad, clientes en mora, equipos con fallas
-    recurrentes) y agrega contratos activos y equipos por estado.
-    """
-    general = informe_general(periodo)
+    contratos con baja rentabilidad, paginas producidas, clientes en mora,
+    equipos con fallas recurrentes) y agrega equipos por estado.
 
-    contratos = ContratosRepositorio.obtener_todos()
+    empresa (opcional): filtra lo financiero por empresa facturadora (ver
+    informe_general); los equipos no dependen de la empresa.
+    """
+    general = informe_general(periodo, empresa)
+
     equipos = EquiposRepositorio.obtener_todos()
 
-    contratos_activos = sum(
-        1 for c in contratos if (c.estado_contrato or "").strip().lower() == "activo"
-    )
+    # informe_general ya cuenta los contratos ACTIVOS (y filtrados por empresa).
+    contratos_activos = general["total_contratos"]
     equipos_instalados = sum(
         1 for e in equipos if (e.estado_equipo or "").strip().lower() == "instalado"
     )
@@ -93,6 +90,7 @@ def dashboard_snapshot(periodo):
 
     return {
         "periodo": periodo,
+        "empresa": general["empresa"],
         "facturado_mes": general["facturado_mes"],
         "recaudado_mes": general["recaudado_mes"],
         "cartera_pendiente": general["cartera_pendiente"],
@@ -104,15 +102,17 @@ def dashboard_snapshot(periodo):
         "equipos_disponibles": equipos_disponibles,
         "equipos_en_reparacion": equipos_en_reparacion,
         "contratos_por_vencer": general["contratos_por_vencer"],
-        # Bloqueado: ver docstring del modulo y punto 6 de Informes_mensuales.
         "contratos_baja_rentabilidad": general["contratos_baja_rentabilidad"],
+        "detalle_baja_rentabilidad": general["detalle_baja_rentabilidad"],
+        "paginas_producidas": general["paginas_producidas"],
+        "paginas_adicionales": general["paginas_adicionales"],
         "clientes_en_mora": general["clientes_en_mora"],
         "toneres_entregados_mes": general["toneres_entregados"],
         "equipos_fallas_recurrentes": general["equipos_fallas_recurrentes"],
     }
 
 
-def serie_financiera(periodo_final, meses=6):
+def serie_financiera(periodo_final, meses=6, empresa=None):
     """Facturado, recaudado, utilidad y margen mes a mes.
 
     Cubre las series de "facturacion", "utilidad" y "margen de
@@ -122,7 +122,7 @@ def serie_financiera(periodo_final, meses=6):
     serie = []
 
     for periodo in _periodos_hacia_atras(periodo_final, meses):
-        general = informe_general(periodo)
+        general = informe_general(periodo, empresa)
         serie.append(
             {
                 "periodo": periodo,

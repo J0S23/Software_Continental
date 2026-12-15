@@ -12,6 +12,8 @@
 import io
 from datetime import datetime
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
@@ -115,7 +117,12 @@ def _pdf_informe_general(periodo, datos):
         ["Contratos por vencer (60 dias)", datos["contratos_por_vencer"]],
         ["Clientes en mora", datos["clientes_en_mora"]],
         ["Equipos con fallas recurrentes", datos["equipos_fallas_recurrentes"]],
+        ["Paginas producidas", datos["paginas_producidas"]],
+        ["Paginas adicionales", datos["paginas_adicionales"]],
+        ["Contratos con baja rentabilidad", datos["contratos_baja_rentabilidad"]],
     ]
+    if datos.get("empresa"):
+        story.insert(2, Paragraph(f"Empresa: {datos['empresa']}", estilos["Normal"]))
     story.append(_tabla_indicadores(filas))
     story.append(Spacer(1, 20))
 
@@ -254,9 +261,9 @@ def _pdf_informe_tecnico(periodo, datos):
 
 
 @router.get("/api/informes/{periodo}/pdf")
-async def exportar_informe_general_pdf(periodo: str, usuario=Depends(get_current_user)):
+async def exportar_informe_general_pdf(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
     try:
-        datos = informe_general(periodo)
+        datos = informe_general(periodo, empresa)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -387,9 +394,9 @@ def _streaming_excel(buffer, nombre_archivo):
 
 
 @router.get("/api/informes/{periodo}/excel")
-async def exportar_informe_general_excel(periodo: str, usuario=Depends(get_current_user)):
+async def exportar_informe_general_excel(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
     try:
-        datos = informe_general(periodo)
+        datos = informe_general(periodo, empresa)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -410,6 +417,10 @@ async def exportar_informe_general_excel(periodo: str, usuario=Depends(get_curre
         ["Contratos por vencer (60 dias)", datos["contratos_por_vencer"]],
         ["Clientes en mora", datos["clientes_en_mora"]],
         ["Equipos con fallas recurrentes", datos["equipos_fallas_recurrentes"]],
+        ["Paginas producidas", datos["paginas_producidas"]],
+        ["Paginas adicionales", datos["paginas_adicionales"]],
+        ["Contratos con baja rentabilidad", datos["contratos_baja_rentabilidad"]],
+        ["Empresa", datos["empresa"] or "Todas"],
     ]
     _excel_hoja_indicadores(wb, "Informe General", filas)
 
