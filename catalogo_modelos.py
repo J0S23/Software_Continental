@@ -470,6 +470,11 @@ CATALOGO_DATOS = {
             campo("costos", "Costos", "number", requerido=False),
             campo("ganancia", "Ganancia", "number", requerido=False),
             campo("porcentaje_rentabilidad", "Porcentaje de rentabilidad", "number", requerido=False),
+            campo("paginas_producidas", "Paginas producidas", "number", requerido=False),
+            campo("ingreso_por_pagina", "Ingreso por pagina", "number", requerido=False),
+            campo("costo_por_pagina", "Costo por pagina", "number", requerido=False),
+            campo("clasificacion", "Clasificacion", "select",
+                  ["alta", "media", "baja", "perdida", "sin_datos"], requerido=False),
         ],
     },
 }

@@ -8,13 +8,20 @@ class RentabilidadRepositorio:
 
     @staticmethod
     def agregar(periodo=None, ingresos=0, costos=0, ganancia=0, porcentaje_rentabilidad=0,
-                contrato_id=None, cliente_id=None, sesion=None):
+                contrato_id=None, cliente_id=None, paginas_producidas=None,
+                ingreso_por_pagina=None, costo_por_pagina=None, clasificacion=None,
+                desglose_costos=None, sesion=None):
         db = sesion if sesion is not None else SessionLocal()
         try:
             nuevo_registro = Rentabilidad(
                 periodo=periodo, contrato_id=contrato_id, cliente_id=cliente_id,
                 ingresos=ingresos, costos=costos, ganancia=ganancia,
                 porcentaje_rentabilidad=porcentaje_rentabilidad,
+                paginas_producidas=paginas_producidas,
+                ingreso_por_pagina=ingreso_por_pagina,
+                costo_por_pagina=costo_por_pagina,
+                clasificacion=clasificacion,
+                desglose_costos=desglose_costos,
             )
             db.add(nuevo_registro)
             if sesion is None:
@@ -44,13 +51,22 @@ class RentabilidadRepositorio:
             db.close()
 
     @staticmethod
-    def obtener_por_contrato(contrato_id, periodo=None):
-        db = SessionLocal()
+    def obtener_por_contrato(contrato_id, periodo=None, sesion=None):
+        db = sesion if sesion is not None else SessionLocal()
         try:
             query = db.query(Rentabilidad).filter(Rentabilidad.contrato_id == contrato_id)
             if periodo:
                 query = query.filter(Rentabilidad.periodo == periodo)
-            return query.all()
+            return query.order_by(Rentabilidad.id).all()
+        finally:
+            if sesion is None:
+                db.close()
+
+    @staticmethod
+    def obtener_por_periodo(periodo):
+        db = SessionLocal()
+        try:
+            return db.query(Rentabilidad).filter(Rentabilidad.periodo == periodo).all()
         finally:
             db.close()
 
@@ -68,6 +84,25 @@ class RentabilidadRepositorio:
             )
         finally:
             db.close()
+
+    @staticmethod
+    def actualizar(rentabilidad_id, sesion=None, **campos):
+        db = sesion if sesion is not None else SessionLocal()
+        try:
+            registro = db.query(Rentabilidad).filter(Rentabilidad.id == rentabilidad_id).first()
+            if not registro:
+                return None
+            for nombre_campo, valor in campos.items():
+                setattr(registro, nombre_campo, valor)
+            if sesion is None:
+                db.commit()
+                db.refresh(registro)
+            else:
+                db.flush()
+            return registro
+        finally:
+            if sesion is None:
+                db.close()
 
     @staticmethod
     def eliminar(rentabilidad_id, sesion=None):

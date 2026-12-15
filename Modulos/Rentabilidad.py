@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, Integer, String, Float, DateTime, Text
 from datetime import datetime
 from base_de_datos import Base, engine
 
@@ -18,6 +18,12 @@ class Rentabilidad(Base):
     costos = Column(Float, default=0)
     ganancia = Column(Float, default=0)
     porcentaje_rentabilidad = Column(Float, default=0)
+    # Paso 10: detalle que pide la seccion 15 del documento.
+    paginas_producidas = Column(Integer, nullable=True)  # B/N + color del periodo (None = sin lectura)
+    ingreso_por_pagina = Column(Float, nullable=True)
+    costo_por_pagina = Column(Float, nullable=True)
+    clasificacion = Column(String, nullable=True)  # alta / media / baja / perdida / sin_datos
+    desglose_costos = Column(Text, nullable=True)  # JSON {tipo_costo: valor}
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 
     @staticmethod
