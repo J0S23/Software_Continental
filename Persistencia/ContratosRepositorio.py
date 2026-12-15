@@ -11,7 +11,8 @@ class ContratosRepositorio:
         valor_mensual_base=0, paginas_bn_incluidas=0, paginas_color_incluidas=0,
         valor_pagina_adicional_bn=0, valor_pagina_adicional_color=0,
         escaneos_incluidos=0, valor_escaneo_adicional=0,
-        incluye_iva=False, porcentaje_iva=19, otros_cargos_mensuales=0, sesion=None):
+        incluye_iva=False, porcentaje_iva=19, otros_cargos_mensuales=0,
+        empresa_facturadora=None, sesion=None):
         db = sesion if sesion is not None else SessionLocal()
         try:
             nuevo_contrato = Contratos(
@@ -30,6 +31,7 @@ class ContratosRepositorio:
                 incluye_iva=incluye_iva,
                 porcentaje_iva=porcentaje_iva,
                 otros_cargos_mensuales=otros_cargos_mensuales,
+                empresa_facturadora=empresa_facturadora,
             )
             db.add(nuevo_contrato)
             if sesion is None:
