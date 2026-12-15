@@ -10,6 +10,7 @@ from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Servicio.Informes_mensuales import _parse_periodo
 from Servicio.calculos_iva import calcular_iva
+from Modulos.enums import EmpresaFacturadora
 
 
 class _AsignacionLegado:
@@ -40,8 +41,13 @@ def _periodo_de_lectura(lectura):
 
 def _lectura_actual_y_anterior(equipo_id, contrato_id, periodo):
     #Lectura del periodo pedido y la ultima lectura de un periodo ANTERIOR, para UN equipo especifico
-    #dentro de un contrato. Antes la anterior se buscaba por fecha_lectura (cuando se tomo) y la
-    #actual por periodo (que mes factura); ahora las dos se comparan por periodo.
+    #dentro de un contrato. Se filtra por equipo_id y contrato_id porque con multiequipo cada equipo
+    #del contrato tiene su propio historial de contadores y no se pueden mezclar entre si.
+    #
+    #Antes la anterior se buscaba por fecha_lectura (cuando se tomo) y la actual por periodo (que mes
+    #factura). Si la lectura de noviembre se tomaba el 2 de diciembre, al facturar diciembre esa lectura
+    #no contaba como "anterior" y el consumo se calculaba desde el contador inicial: se cobraba de mas.
+    #Ahora las dos se comparan por periodo.
     mes, anio = _parse_periodo(periodo)
     periodo_pedido = (anio, mes)
     lecturas_equipo = LecturasRepositorio.obtener_por_equipo(equipo_id)
@@ -52,7 +58,8 @@ def _lectura_actual_y_anterior(equipo_id, contrato_id, periodo):
         l for l in lecturas_contrato
         if _periodo_de_lectura(l) is not None and _periodo_de_lectura(l) < periodo_pedido
     ]
-    # Orden: primero por periodo y, dentro del mismo periodo, por fecha de toma.
+    # Orden: primero por periodo y, dentro del mismo periodo, por fecha de toma. Asi la "ultima
+    # anterior" es la del periodo mas reciente, aunque se haya digitado despues que otra.
     anteriores.sort(key=lambda l: (_periodo_de_lectura(l), l.fecha_lectura or datetime.min))
     lecturas_periodo.sort(key=lambda l: l.fecha_lectura or datetime.min)
 
@@ -200,6 +207,7 @@ def calcular_facturacion(contrato_id, periodo):
         "base_sin_iva": base_sin_iva,
         "valor_iva": valor_iva,
         "total_facturado": total_facturado,
+        "empresa_facturadora": contrato.empresa_facturadora.value if contrato.empresa_facturadora else None,
         "inconsistencias": inconsistencias,
     }
 
@@ -245,6 +253,10 @@ def generar_facturacion(
                 + " del contrato. Usa forzar=True para facturar solo con los equipos que si "
                 "tienen lectura."
             )
+
+    # Si al generar no se eligio empresa, se usa la que tiene el contrato.
+    if empresa_factura is None and calculo["empresa_facturadora"]:
+        empresa_factura = EmpresaFacturadora(calculo["empresa_facturadora"])
 
     return FacturacionRepositorio.agregar(
         periodo=periodo,

@@ -1,4 +1,4 @@
-from Modulos.enums import TipoMantenimiento
+from Modulos.enums import EmpresaFacturadora, TipoMantenimiento
 from sqlalchemy import Boolean, Column, Integer, String, Float, DateTime, Enum as SQLEnum
 from datetime import datetime
 from base_de_datos import Base, engine
@@ -38,6 +38,9 @@ class Contratos(Base):
     porcentaje_iva = Column(Float, default=19, nullable=False)
     # Cargos fijos mensuales aparte de la mensualidad (seccion 6.3).
     otros_cargos_mensuales = Column(Float, default=0, nullable=False)
+    # Empresa del grupo que factura y administra el contrato (seccion 24.1).
+    # La facturacion automatica la usa si al generar no se elige otra.
+    empresa_facturadora = Column(SQLEnum(EmpresaFacturadora), nullable=True)
 
     @staticmethod
     def crear_tabla():
