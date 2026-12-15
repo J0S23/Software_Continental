@@ -22,6 +22,7 @@ from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
 from Persistencia.InsumosRepositorio import InsumosRepositorio
 from Servicio.cartera_calculada import cartera_por_cliente, cartera_por_factura
 from Servicio.compromisos_pago import INCUMPLIDO, compromisos_evaluados
+from Persistencia.RentabilidadRepositorio import RentabilidadRepositorio
 
 UMBRAL_VENCIMIENTO_DIAS = (90, 60, 30)
 # Mas cerca del vencimiento, mas urgente.
@@ -173,6 +174,57 @@ def _alertas_cartera(hoy):
             ))
 
     return alertas
+
+def _periodo_mes_anterior(hoy):
+    mes, anio = hoy.month - 1, hoy.year
+    if mes == 0:
+        mes, anio = 12, anio - 1
+    return mes, anio
+
+
+def _alertas_rentabilidad(hoy):
+    """Alertas de rentabilidad (paso 11) sobre el ULTIMO MES CERRADO (el mes
+    actual todavia no tiene todas sus facturas ni costos):
+      - contrato con perdida (critico) o con rentabilidad baja (advertencia),
+        segun la rentabilidad GUARDADA con el boton "Calcular y guardar mes".
+        La referencia es el registro de rentabilidad, asi que descartar la
+        alerta de un mes no oculta la del mes siguiente;
+      - si ese mes aun no se ha guardado, un aviso para calcularlo."""
+    mes, anio = _periodo_mes_anterior(hoy)
+    periodo = f"{mes:02d}-{anio}"
+    registros = RentabilidadRepositorio.obtener_por_periodo(periodo)
+
+    if not registros:
+        hay_contratos_activos = any(
+            (c.estado_contrato or "").strip().lower() == "activo"
+            for c in ContratosRepositorio.obtener_todos()
+        )
+        if not hay_contratos_activos:
+            return []
+        return [_alerta(
+            "rentabilidad_mes_sin_calcular", "info",
+            f"La rentabilidad de {periodo} no se ha calculado: usa \"Calcular y guardar mes\" en Rentabilidad.",
+            anio * 100 + mes,
+        )]
+
+    alertas = []
+    for r in registros:
+        if r.clasificacion == "perdida":
+            alertas.append(_alerta(
+                "contrato_con_perdida", "critico",
+                f"El contrato {r.contrato_id} dio perdida en {periodo} "
+                f"(utilidad {r.ganancia or 0:,.0f}, margen {r.porcentaje_rentabilidad or 0:.1f}%).",
+                r.id,
+            ))
+        elif r.clasificacion == "baja":
+            alertas.append(_alerta(
+                "contrato_baja_rentabilidad", "advertencia",
+                f"El contrato {r.contrato_id} tuvo rentabilidad baja en {periodo} "
+                f"(margen {r.porcentaje_rentabilidad or 0:.1f}%).",
+                r.id,
+            ))
+    return alertas
+
 
 def _alertas_toner():
     """Toner entregado con frecuencia inusual: dos entregas al mismo
@@ -384,6 +436,7 @@ def generar_alertas(incluir_descartadas=False):
         _alertas_contratos(hoy)
         + _alertas_facturacion(hoy)
         + _alertas_cartera(hoy)
+        + _alertas_rentabilidad(hoy)
         + _alertas_equipos()
         + _alertas_lecturas()
         + _alertas_toner()
