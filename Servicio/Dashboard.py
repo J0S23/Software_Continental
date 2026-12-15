@@ -38,6 +38,8 @@ from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
 from Servicio.Informes_mensuales import _parse_periodo, informe_general, informe_por_cliente
 from Persistencia.ServicioRepositorio import ServicioRepositorio
+from Persistencia.PagosRepositorio import PagosRepositorio
+from Servicio.cartera_calculada import estado_cuenta_factura
 from Modulos.enums import TipoMantenimiento
 
 # Limites de dias de mora para agrupar cartera por antiguedad.
@@ -184,10 +186,14 @@ def serie_cartera_por_edad(periodo_final, meses=6):
         rangos = {"al_dia": 0, "1_30": 0, "31_60": 0, "61_90": 0, "mas_90": 0}
 
         for f in facturas:
-            if f.estado_factura == EstadoFactura.PAGADA:
+            if f.estado_factura == EstadoFactura.ANULADA:
                 continue
 
-            saldo = f.total_facturado or 0
+            # Saldo real (total - pagos registrados); antes se tomaba el total
+            # completo de toda factura no marcada "pagada", aunque tuviera abonos.
+            saldo = estado_cuenta_factura(f, PagosRepositorio.obtener_por_factura(f.id), hoy)["saldo"]
+            if saldo == 0:
+                continue
 
             if not f.fecha_vencimiento or f.fecha_vencimiento >= hoy:
                 rangos["al_dia"] += saldo
