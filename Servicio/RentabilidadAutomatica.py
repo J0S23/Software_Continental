@@ -4,6 +4,7 @@ from Persistencia.CostosRepositorio import CostosRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.RentabilidadRepositorio import RentabilidadRepositorio
 from base_de_datos import SessionLocal
+from Servicio.calculos_iva import ingreso_sin_iva
 
 
 def calcular_rentabilidad(contrato_id, periodo):
@@ -11,7 +12,8 @@ def calcular_rentabilidad(contrato_id, periodo):
     facturas = FacturacionRepositorio.obtener_por_contrato(contrato_id, periodo)
     costos = CostosRepositorio.obtener_por_contrato(contrato_id, periodo)
 
-    ingreso_total = sum(f.total_facturado or 0 for f in facturas)
+    # Ingreso SIN IVA (formula 15.2): el IVA se le paga a la DIAN, no es utilidad.
+    ingreso_total = sum(ingreso_sin_iva(f) for f in facturas)
     costo_total = sum(c.valor_total or 0 for c in costos)
     utilidad_bruta = ingreso_total - costo_total
     margen = (utilidad_bruta / ingreso_total * 100) if ingreso_total else 0

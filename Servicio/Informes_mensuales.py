@@ -47,6 +47,7 @@ from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
 from Persistencia.ServicioRepositorio import ServicioRepositorio
 from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
 from Modulos.enums import TipoMantenimiento
+from Servicio.calculos_iva import ingreso_sin_iva
 
 # Que tipos de costo cuentan como "costos tecnicos" para el informe tecnico.
 TIPOS_COSTO_TECNICOS = [
@@ -79,14 +80,6 @@ def _es_activo(estado, valor="activo"):
     return (estado or "").strip().lower() == valor
 
 
-def _ingreso_sin_iva(factura):
-    """Ingreso de una factura antes de IVA. Usa el subtotal si esta lleno; si
-    no (facturas cargadas a mano sin subtotal), total menos IVA."""
-    if factura.subtotal:
-        return factura.subtotal
-    return (factura.total_facturado or 0) - (factura.valor_iva or 0)
-
-
 def informe_general(periodo):
     """Totales del mes: contratos/clientes/equipos, facturacion, cartera,
     costos, utilidad, margen, mantenimientos, alertas y recomendaciones."""
@@ -111,7 +104,7 @@ def informe_general(periodo):
     # periodo menos todos los costos del periodo. Antes se tomaba el ultimo
     # registro de Rentabilidad del periodo, que es el de UN solo contrato.
     # El ingreso se toma SIN IVA (formula 15.2 del documento).
-    ingresos_sin_iva = sum(_ingreso_sin_iva(f) for f in facturas)
+    ingresos_sin_iva = sum(ingreso_sin_iva(f) for f in facturas)
     utilidad_bruta = ingresos_sin_iva - costos_mes
     margen_promedio = (utilidad_bruta / ingresos_sin_iva * 100) if ingresos_sin_iva else 0
 
@@ -222,8 +215,10 @@ def informe_por_cliente(periodo, cliente_id):
     pagado = sum(f.total_facturado or 0 for f in facturas if f.estado_factura == EstadoFactura.PAGADA)
     saldo = facturado - pagado
     costos_total = sum(c.valor_total or 0 for c in costos)
-    utilidad = facturado - costos_total
-    margen = (utilidad / facturado * 100) if facturado else 0
+    # Utilidad sobre el ingreso SIN IVA (el IVA facturado no es ingreso de la empresa).
+    ingresos = sum(ingreso_sin_iva(f) for f in facturas)
+    utilidad = ingresos - costos_total
+    margen = (utilidad / ingresos * 100) if ingresos else 0
 
     valor_mensual_contratado = facturas[-1].valor_mensual_base if facturas else None
 

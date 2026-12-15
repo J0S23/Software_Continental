@@ -1,5 +1,5 @@
 from Modulos.enums import TipoMantenimiento
-from sqlalchemy import Column, Integer, String, Float, DateTime, Enum as SQLEnum
+from sqlalchemy import Boolean, Column, Integer, String, Float, DateTime, Enum as SQLEnum
 from datetime import datetime
 from base_de_datos import Base, engine
 
@@ -32,6 +32,12 @@ class Contratos(Base):
     valor_pagina_adicional_color = Column(Float, default=0)
     escaneos_incluidos = Column(Integer, nullable=True, default=0)
     valor_escaneo_adicional = Column(Float, nullable=True, default=0)
+    # IVA del contrato (seccion 6.3 y 24.6). incluye_iva=True significa que los
+    # valores de arriba (mensualidad y tarifas) ya traen el IVA adentro.
+    incluye_iva = Column(Boolean, default=False, nullable=False)
+    porcentaje_iva = Column(Float, default=19, nullable=False)
+    # Cargos fijos mensuales aparte de la mensualidad (seccion 6.3).
+    otros_cargos_mensuales = Column(Float, default=0, nullable=False)
 
     @staticmethod
     def crear_tabla():

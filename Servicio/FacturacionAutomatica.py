@@ -9,6 +9,7 @@ from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Servicio.Informes_mensuales import _parse_periodo
+from Servicio.calculos_iva import calcular_iva
 
 
 class _AsignacionLegado:
@@ -168,32 +169,37 @@ def calcular_facturacion(contrato_id, periodo):
     valor_adicional_color = adicionales_color * (contrato.valor_pagina_adicional_color or 0)
 
     valor_mensual_base = contrato.valor_mensual_base or 0
-    subtotal = valor_mensual_base + valor_adicional_bn + valor_adicional_color
+    otros_cargos = contrato.otros_cargos_mensuales or 0
+    # Subtotal en los mismos terminos del contrato: si el contrato dice que sus
+    # valores incluyen IVA, este subtotal tambien lo incluye (ver calculos_iva.py).
+    subtotal = valor_mensual_base + valor_adicional_bn + valor_adicional_color + otros_cargos
+
+    incluye_iva = bool(contrato.incluye_iva)
+    porcentaje_iva = contrato.porcentaje_iva if contrato.porcentaje_iva is not None else 0
+    base_sin_iva, valor_iva, total_facturado = calcular_iva(subtotal, porcentaje_iva, incluye_iva)
 
     return {
         "contrato_id": contrato_id,
         "cliente_id": contrato.cliente_id,
         "periodo": periodo,
-
         "equipos": detalle_equipos,
         "equipos_sin_lectura": equipos_sin_lectura,
-
         "consumo_bn": consumo_total_bn,
         "paginas_bn_incluidas": paginas_bn_incluidas,
         "paginas_adicionales_bn": adicionales_bn,
         "valor_adicional_bn": valor_adicional_bn,
-
         "consumo_color": consumo_total_color,
         "paginas_color_incluidas": paginas_color_incluidas,
         "paginas_adicionales_color": adicionales_color,
         "valor_adicional_color": valor_adicional_color,
-
         "valor_mensual_base": valor_mensual_base,
-
-        # Sin IVA por ahora: subtotal y total_facturado son el mismo valor.
+        "otros_cargos": otros_cargos,
         "subtotal": subtotal,
-        "total_facturado": subtotal,
-
+        "incluye_iva": incluye_iva,
+        "porcentaje_iva": porcentaje_iva,
+        "base_sin_iva": base_sin_iva,
+        "valor_iva": valor_iva,
+        "total_facturado": total_facturado,
         "inconsistencias": inconsistencias,
     }
 
@@ -252,10 +258,10 @@ def generar_facturacion(
         valor_mensual_base=calculo["valor_mensual_base"],
         valor_adicionales_bn=calculo["valor_adicional_bn"],
         valor_adicionales_color=calculo["valor_adicional_color"],
+        otros_cargos=calculo["otros_cargos"],
         subtotal=calculo["subtotal"],
-        # Sin IVA por ahora.
-        incluye_iva=False,
-        porcentaje_iva=0,
-        valor_iva=0,
+        incluye_iva=calculo["incluye_iva"],
+        porcentaje_iva=calculo["porcentaje_iva"],
+        valor_iva=calculo["valor_iva"],
         total_facturado=calculo["total_facturado"],
     )
