@@ -357,6 +357,7 @@ function syncAutomationPanel() {
     panel.hidden = state.tipoActual !== "facturacion" || !puedeEscribir("facturacion", state.usuario?.rol);
     resetFacturaPreview();
     syncAutomationPeriod();
+    syncRentabilidadPanel();
 }
 
 function syncAutomationPeriod() {

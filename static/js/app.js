@@ -55,6 +55,8 @@ function bindStaticEvents() {
     bind("generarFacturaBtn", "click", generarFacturacionAutomatica);
     bind("autoContratoId", "input", resetFacturaPreview);
     bind("autoPeriodo", "input", resetFacturaPreview);
+    bind("previewRentabilidadBtn", "click", previsualizarRentabilidadMes);
+    bind("calcularRentabilidadBtn", "click", calcularRentabilidadMes);
 
     bind("loadReportsBtn", "click", cargarInformes);
     bind("loadClientReportBtn", "click", cargarInformeCliente);
