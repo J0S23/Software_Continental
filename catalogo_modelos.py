@@ -52,6 +52,10 @@ from Servicio.reglas_equipos import (
     ESTADOS_TECNICOS,
     RECOMENDACIONES,
 )
+from Servicio.reglas_lecturas import (
+    ESTADOS_MANUALES as ESTADOS_LECTURA_MANUALES,
+    MEDIOS_LECTURA,
+)
 
 # Opciones de la seccion 3.3. Se guardan como texto (no Enum de la base): los
 # clientes viejos pueden tener otro texto y no se rompen.
@@ -195,6 +199,7 @@ CATALOGO_DATOS = {
             campo("rend_gen", "Rendimiento generico", "number", requerido=False),
             campo("contador_inicial_bn", "Contador inicial B/N", "number", requerido=False),
             campo("contador_inicial_color", "Contador inicial color", "number", requerido=False),
+            campo("contador_inicial_escaner", "Contador inicial escaner (si aplica)", "number", requerido=False),
             campo("observaciones_tecnicas", "Observaciones tecnicas", requerido=False),
             campo("cliente_id", "Cliente actual", "number", requerido=False),
             campo("contrato_id", "Contrato actual", "number", requerido=False),
@@ -295,6 +300,7 @@ CATALOGO_DATOS = {
             campo("fecha_instalacion", "Fecha de instalacion (vacio = hoy)", "date", requerido=False),
             campo("contador_inicial_bn", "Contador inicial B/N", "number", requerido=False),
             campo("contador_inicial_color", "Contador inicial color", "number", requerido=False),
+            campo("contador_inicial_escaner", "Contador inicial escaner (si aplica)", "number", requerido=False),
             campo("usuario_responsable", "Usuario responsable", requerido=False),
             campo("observaciones", "Observaciones", requerido=False),
             # "estado_actual" no se expone: crear aqui siempre deja la asignacion en "activo". Para retirar un equipo del contrato
@@ -552,16 +558,23 @@ CATALOGO_DATOS = {
         "etiqueta": "Lecturas",
         "modelo": LecturasRepositorio,
         "campos": [
+            # Seccion 8.1. Consumos, adicionales y contador anterior se calculan
+            # (ver /api/lecturas-detalle/{id} y la facturacion automatica).
+            campo("periodo", "Periodo (MM-YYYY)", requerido=False),
             campo("equipo_id", "Equipo", "number"),
             campo("contrato_id", "Contrato", "number", requerido=False),
             campo("cliente_id", "Cliente", "number", requerido=False),
-            campo("periodo", "Periodo (MM-YYYY)", requerido=False),
-            campo("medio_lectura", "Medio de lectura", "select",
-                  ["presencial", "remota", "reporte_cliente", "sistema", "foto"]),
-            campo("estado_lectura", "Estado de lectura", "select",
-                  ["pendiente", "registrada", "validada", "observada", "facturada"]),
-            campo("contador_bn", "Contador B/N", "number"),
-            campo("contador_color", "Contador color", "number"),
+            campo("contador_bn", "Contador actual B/N", "number"),
+            campo("contador_color", "Contador actual color", "number"),
+            campo("contador_escaner", "Contador actual escaner (si aplica)", "number", requerido=False),
+            campo("responsable_lectura", "Responsable de la lectura"),
+            campo("medio_lectura", "Medio de lectura", "select", MEDIOS_LECTURA),
+            campo("evidencia_lectura", "Evidencia (enlace o descripcion; la foto va en Adjuntos)", requerido=False),
+            # A mano solo pendiente/registrada; validar y observar son acciones
+            # aparte (permiso "Validar lecturas") y facturada la pone la facturacion.
+            campo("estado_lectura", "Estado de lectura (vacio = registrada)", "select",
+                  ESTADOS_LECTURA_MANUALES, requerido=False),
+            campo("observaciones", "Observaciones", requerido=False),
         ],
     },
     "rentabilidad": {

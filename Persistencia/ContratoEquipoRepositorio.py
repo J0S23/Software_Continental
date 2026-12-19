@@ -28,7 +28,7 @@ class ContratoEquipoRepositorio:
     @staticmethod
     def agregar(
         contrato_id, equipo_id, sede=None, area_uso=None,
-        contador_inicial_bn=0, contador_inicial_color=0,
+        contador_inicial_bn=0, contador_inicial_color=0, contador_inicial_escaner=None,
         usuario_responsable=None, observaciones=None, fecha_instalacion=None,
         actualizar_estado_equipo=True, sesion=None,
     ):
@@ -52,6 +52,7 @@ class ContratoEquipoRepositorio:
             nueva_asignacion = ContratoEquipo(
                 contrato_id=contrato_id, equipo_id=equipo_id, sede=sede, area_uso=area_uso,
                 contador_inicial_bn=contador_inicial_bn, contador_inicial_color=contador_inicial_color,
+                contador_inicial_escaner=None if contador_inicial_escaner is None else int(contador_inicial_escaner),
                 usuario_responsable=usuario_responsable, observaciones=observaciones,
                 estado_actual="activo", fecha_instalacion=fecha_instalacion or datetime.utcnow(),
             )
