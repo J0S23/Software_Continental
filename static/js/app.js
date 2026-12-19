@@ -70,6 +70,7 @@ function bindStaticEvents() {
     bind("loadClientReportBtn", "click", cargarInformeCliente);
     bind("loadEquipoReportBtn", "click", cargarInformeEquipo);
     bind("loadContratoDetailBtn", "click", cargarFichaContrato);
+    bind("loadFichaEquipoBtn", "click", cargarFichaEquipo);
     bind("loadAlertsBtn", "click", cargarAlertas);
     bind("includeDiscardedFilter", "change", cargarAlertas);
     bind("alertLevelFilter", "change", renderAlertasActivas);
