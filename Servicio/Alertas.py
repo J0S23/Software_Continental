@@ -306,45 +306,67 @@ def _alertas_equipos():
 
 
 def _alertas_lecturas():
-    #Lecturas pendientes y lecturas inconsistentes (contador actual menor al de la lectura anterior del mismo equipo, revisado por
-    #separado para blanco y negro y color). Para la primera lectura de un equipo, se compara contra Equipos.contador_inicial_bn/color en vez de
-    #saltarse el chequeo -- misma regla que ya usa FacturacionAutomatica._contador_anterior para el primer periodo de un contrato.
+    #Lecturas pendientes (sin tomar, sin validar u observadas) y lecturas inconsistentes (contador actual menor al de la lectura anterior
+    #del mismo equipo, revisado por separado para blanco y negro, color y escaner). Para la primera lectura de un equipo, se compara contra
+    #Equipos.contador_inicial_* en vez de saltarse el chequeo -- misma regla que ya usa FacturacionAutomatica._contador_anterior para el
+    #primer periodo de un contrato. El escaner es opcional: si no hay contador anterior de escaner no se compara.
     alertas = []
     lecturas = LecturasRepositorio.obtener_todos_ordenado_por_equipo()
 
     anterior_por_equipo = {}
     for l in lecturas:
-        if (l.estado_lectura or "").strip().lower() == "pendiente":
+        estado = (l.estado_lectura or "").strip().lower()
+        if estado == "pendiente":
             alertas.append(_alerta(
                 "lectura_pendiente", "advertencia",
-                f"Lectura pendiente de validar para el equipo {l.equipo_id}.",
+                f"Lectura pendiente de tomar para el equipo {l.equipo_id} (periodo {l.periodo or 'sin periodo'}).",
+                l.id,
+            ))
+        elif estado == "registrada":
+            alertas.append(_alerta(
+                "lectura_sin_validar", "info",
+                f"La lectura {l.id} del equipo {l.equipo_id} (periodo {l.periodo or 'sin periodo'}) "
+                "esta registrada y falta validarla para poder facturar.",
+                l.id,
+            ))
+        elif estado == "observada":
+            alertas.append(_alerta(
+                "lectura_observada", "advertencia",
+                f"La lectura {l.id} del equipo {l.equipo_id} fue observada: "
+                f"{l.motivo_observacion or 'sin motivo'}. Corrigela para volver a validarla.",
                 l.id,
             ))
 
         if l.equipo_id in anterior_por_equipo:
-            anterior_bn, anterior_color = anterior_por_equipo[l.equipo_id]
+            anteriores = anterior_por_equipo[l.equipo_id]
         else:
             equipo = EquiposRepositorio.obtener_por_id(l.equipo_id)
-            anterior_bn = equipo.contador_inicial_bn if equipo else None
-            anterior_color = equipo.contador_inicial_color if equipo else None
+            anteriores = (
+                equipo.contador_inicial_bn if equipo else None,
+                equipo.contador_inicial_color if equipo else None,
+                equipo.contador_inicial_escaner if equipo else None,
+            )
 
-        if anterior_bn is not None and l.contador_bn is not None and l.contador_bn < anterior_bn:
-            alertas.append(_alerta(
-                "lectura_inconsistente", "critico",
-                f"El contador B/N del equipo {l.equipo_id} bajo respecto a la lectura anterior.",
-                l.id,
-            ))
+        for nombre, actual, anterior in (
+            ("B/N", l.contador_bn, anteriores[0]),
+            ("color", l.contador_color, anteriores[1]),
+            ("escaner", l.contador_escaner, anteriores[2]),
+        ):
+            if anterior is not None and actual is not None and actual < anterior:
+                alertas.append(_alerta(
+                    "lectura_inconsistente", "critico",
+                    f"El contador {nombre} del equipo {l.equipo_id} bajo respecto a la lectura anterior.",
+                    l.id,
+                ))
 
-        if anterior_color is not None and l.contador_color is not None and l.contador_color < anterior_color:
-            alertas.append(_alerta(
-                "lectura_inconsistente", "critico",
-                f"El contador color del equipo {l.equipo_id} bajo respecto a la lectura anterior.",
-                l.id,
-            ))
-
-        anterior_por_equipo[l.equipo_id] = (l.contador_bn, l.contador_color)
-
+        anterior_por_equipo[l.equipo_id] = (
+            l.contador_bn,
+            l.contador_color,
+            # Si esta lectura no trae escaner, se sigue comparando contra el ultimo conocido.
+            l.contador_escaner if l.contador_escaner is not None else anteriores[2],
+        )
     return alertas
+
 
 def _alertas_mantenimiento_correctivo():
     """Equipos con fallas recurrentes: cuenta correctivos (Servicio con
