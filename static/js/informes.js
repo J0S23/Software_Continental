@@ -318,6 +318,50 @@ async function cargarInformeEquipo() {
     }
 }
 
+async function cargarFichaContrato() {
+    const id = $("reportContratoId").value;
+    if (!id) return;
+    try {
+        const data = await apiJson(`/api/contratos-detalle/${id}`);
+        renderFichaContrato(data);
+    } catch (error) {
+        mostrarToast(error.message, "error");
+    }
+}
+
+function renderFichaContrato(data) {
+    // Seccion 6: resumen, valor mensual (antes de IVA / IVA / total), equipos y
+    // todos los campos guardados del contrato.
+    const container = $("contratoDetail");
+    container.replaceChildren();
+    const c = data.contrato || {};
+    const v = data.valor_mensual || {};
+    const vence = data.dias_para_vencer;
+    container.append(
+        keyValue("Contrato", `${c.numero_contrato || "N/D"} (${c.estado_contrato || "sin estado"})`),
+        keyValue("Cliente", data.cliente ? `${data.cliente.nombre} (#${data.cliente.id})` : "N/D"),
+        keyValue("Sede principal", data.sede_principal ? data.sede_principal.nombre_sede : "N/D"),
+        keyValue("Duracion", data.duracion_meses ? `${data.duracion_meses} meses` : "N/D"),
+        keyValue("Vencimiento", vence === null || vence === undefined ? "Sin fecha de fin"
+            : vence < 0 ? `Vencido hace ${-vence} dias` : `Faltan ${vence} dias`),
+        keyValue(`Valor mensual antes de IVA (${v.moneda || "COP"})`, moneda(v.valor_antes_iva)),
+        keyValue(`IVA (${v.porcentaje_iva ?? 0}%)`, moneda(v.valor_iva)),
+        keyValue("Valor mensual total", moneda(v.valor_total)),
+        keyValue("Equipos activos", String(data.cantidad_equipos || 0)),
+    );
+    (data.equipos || []).forEach((e) => {
+        container.appendChild(keyValue(
+            `Equipo #${e.equipo_id}`,
+            [e.modelo, e.numero_serie && `serie ${e.numero_serie}`, e.sede, e.area_uso].filter(Boolean).join(" · ") || "N/D",
+        ));
+    });
+    Object.entries(c).forEach(([key, value]) => {
+        if (value === null || value === undefined || value === "") return;
+        const texto = value === true ? "Si" : value === false ? "No" : formatearValor(value, { nombre: key });
+        container.appendChild(keyValue(labelize(key), texto));
+    });
+}
+
 function renderDetalleInforme(containerId, data, links) {
     const container = $(containerId);
     container.replaceChildren();
