@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from base_de_datos import SessionLocal
+from errores import ErrorDeNegocio
 from Modulos.ContratoEquipo import ContratoEquipo
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 
@@ -31,17 +32,17 @@ class ContratoEquipoRepositorio:
         usuario_responsable=None, observaciones=None, fecha_instalacion=None,
         actualizar_estado_equipo=True, sesion=None,
     ):
-        #Asocia un equipo a un contrato. Bloquea (ValueError) si el equipo ya tiene una asignacion activa -- un equipo fisico solo
+        #Asocia un equipo a un contrato. Bloquea (ErrorDeNegocio -> 400) si el equipo ya tiene una asignacion activa -- un equipo fisico solo
         #puede estar instalado en un contrato a la vez, ya sea el mismo contrato (duplicado) u otro (hay que retirarlo de ahi primero).
 
         ya_activo = ContratoEquipoRepositorio.obtener_activo_por_equipo(equipo_id)
         if ya_activo and ya_activo.contrato_id != contrato_id:
-            raise ValueError(
+            raise ErrorDeNegocio(
                 f"El equipo {equipo_id} ya esta asignado activamente al contrato "
                 f"{ya_activo.contrato_id}. Retira esa asignacion antes de reasignarlo."
             )
         if ya_activo and ya_activo.contrato_id == contrato_id:
-            raise ValueError(
+            raise ErrorDeNegocio(
                 f"El equipo {equipo_id} ya esta activo en el contrato {contrato_id} "
                 f"(asignacion {ya_activo.id})."
             )

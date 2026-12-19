@@ -122,7 +122,6 @@ async def descargar_adjunto(adjunto_id: int, usuario=Depends(get_current_user)):
 async def eliminar_adjunto(adjunto_id: int, usuario=Depends(requerir_administrador)):
     # Solo Administrador general, igual que el DELETE del resto de registros
     # (seccion 20.2: "Eliminar registros, solo para administrador").
-    # ...el resto queda igual...
     nombre_archivo = AdjuntosRepositorio.eliminar(adjunto_id)
     if not nombre_archivo:
         raise HTTPException(status_code=404, detail="Adjunto no encontrado")
