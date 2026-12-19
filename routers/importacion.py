@@ -31,7 +31,7 @@ router = APIRouter()
 # "cualquier tipo del catalogo" a proposito: entidades como usuarios no
 # deberian poblarse por lote sin mas control.
 TIPOS_IMPORTABLES = {
-    "clientes", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
+    "clientes", "contactos_cliente", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
     "facturacion", "pagos", "compromisos_pago", "costos", "cartera", "rentabilidad",
     "mantenimientos_preventivos", "servicios", "cambios_retiros", "equipos_respaldo",
     "tipos_insumo", "insumos", "entregas_toner", "repuestos",

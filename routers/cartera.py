@@ -3,11 +3,12 @@
 # catch-all /api/{tipo} no intercepte estas rutas.
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from routers.auth import get_current_user
 from Servicio.cartera_calculada import cartera_por_cliente, cartera_por_factura
 from Servicio.compromisos_pago import compromisos_evaluados
+from Servicio.resumen_cliente import resumen_financiero_cliente
 
 router = APIRouter()
 
@@ -34,3 +35,13 @@ async def obtener_compromisos(usuario=Depends(get_current_user)):
     """Compromisos de pago con su estado calculado (pendiente, cumplido, incumplido, cancelado)."""
     compromisos = sorted(compromisos_evaluados(), key=lambda c: c["fecha_compromiso"] or "")
     return {"success": True, "total": len(compromisos), "compromisos": compromisos}
+
+
+@router.get("/api/cartera-calculada/clientes/{cliente_id}")
+async def obtener_resumen_financiero_cliente(cliente_id: int, usuario=Depends(get_current_user)):
+    """Seccion 3.3: saldo, facturas vencidas, dias promedio de pago, historial
+    de pagos, cupo de credito y contactos del cliente."""
+    resumen = resumen_financiero_cliente(cliente_id)
+    if resumen is None:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+    return {"success": True, "resumen": resumen}
