@@ -21,8 +21,11 @@ CAMPOS_DETALLE = {
     "codigo_interno", "marca", "funciones", "velocidad_ppm", "tamano_papel", "capacidad_mensual",
     "anio_fabricacion", "fecha_ingreso", "proveedor", "valor_adquisicion", "valor_estimado_actual",
     "vida_util_meses", "ubicacion_actual", "observaciones", "unidad_imagen", "observaciones_tecnicas",
+    "contador_inicial_escaner",  # paso 16
 }
-CAMPOS_ENTEROS = {"velocidad_ppm", "capacidad_mensual", "anio_fabricacion", "vida_util_meses"}
+CAMPOS_ENTEROS = {
+    "velocidad_ppm", "capacidad_mensual", "anio_fabricacion", "vida_util_meses", "contador_inicial_escaner",
+}
 CAMPOS_NO_NEGATIVOS = CAMPOS_ENTEROS | {
     "valor_adquisicion", "valor_estimado_actual", "contador_inicial_bn", "contador_inicial_color",
 }

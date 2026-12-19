@@ -24,6 +24,8 @@ class Equipos(Base):
     rend_gen = Column(Float, nullable=True)
     contador_inicial_bn = Column(Integer, default=0)
     contador_inicial_color = Column(Integer, default=0)
+    # Paso 16: NULL = el equipo no tiene contador de escaner.
+    contador_inicial_escaner = Column(Integer, nullable=True)
     cliente_id = Column(Integer, nullable=True)
     contrato_id = Column(Integer, nullable=True)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)

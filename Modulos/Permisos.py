@@ -47,6 +47,12 @@ PERMISOS_CREAR_EDITAR = {
 }
 
 
+# Permiso "Validar lecturas" (seccion 20.2), aparte de "Registrar lecturas"
+# (que es crear/editar 'lecturas' en la matriz de arriba). Valida quien revisa
+# los contadores antes de facturar; Administrador general siempre puede.
+ROLES_VALIDAR_LECTURAS = {RolUsuario.COORDINACION_RENTA, RolUsuario.FACTURACION}
+
+
 def _es_administrador(usuario):
     return usuario.rol == RolUsuario.ADMINISTRADOR_GENERAL
 
@@ -81,3 +87,12 @@ def verificar_permiso_eliminar(usuario):
             status_code=403,
             detail="Solo un administrador general puede eliminar registros",
         )
+
+def verificar_permiso_validar_lecturas(usuario):
+    """Validar u observar lecturas: Administrador general y ROLES_VALIDAR_LECTURAS."""
+    if _es_administrador(usuario) or usuario.rol in ROLES_VALIDAR_LECTURAS:
+        return
+    raise HTTPException(
+        status_code=403,
+        detail=f"Tu rol ({usuario.rol.value}) no tiene permiso para validar lecturas",
+    )

@@ -40,6 +40,9 @@ def informacion_tecnica(equipo):
     inicial_color = equipo.contador_inicial_color or 0
     actual_bn = ultima.contador_bn if ultima else inicial_bn
     actual_color = ultima.contador_color if ultima else inicial_color
+    # Escaner (paso 16): ultimo contador de escaner conocido, o el inicial.
+    con_escaner = [l for l in lecturas if l.contador_escaner is not None]
+    actual_escaner = con_escaner[-1].contador_escaner if con_escaner else equipo.contador_inicial_escaner
 
     consumo_ultimo_mes = None
     uso_capacidad = None
@@ -67,6 +70,9 @@ def informacion_tecnica(equipo):
         "contador_inicial_color": inicial_color,
         "contador_actual_bn": actual_bn,
         "contador_actual_color": actual_color,
+        "contador_inicial_escaner": equipo.contador_inicial_escaner,
+        "contador_actual_escaner": actual_escaner,
+        "estado_ultima_lectura": ultima.estado_lectura if ultima else None,
         "paginas_desde_ingreso": max((actual_bn or 0) - inicial_bn, 0) + max((actual_color or 0) - inicial_color, 0),
         "ultima_lectura_id": ultima.id if ultima else None,
         "ultima_lectura_periodo": ultima.periodo if ultima else None,

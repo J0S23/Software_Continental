@@ -25,6 +25,8 @@ class ContratoEquipo(Base):
     area_uso = Column(String, nullable=True)
     contador_inicial_bn = Column(Integer, default=0)
     contador_inicial_color = Column(Integer, default=0)
+    # Paso 16: punto de partida del escaner en ESTE contrato (NULL = sin escaner).
+    contador_inicial_escaner = Column(Integer, nullable=True)
     usuario_responsable = Column(String, nullable=True)
     observaciones = Column(String, nullable=True)
     # Ciclo de vida de la asignacion, no del equipo fisico (ese usa

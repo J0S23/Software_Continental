@@ -67,6 +67,13 @@ function puedeEscribir(tipo, rol) {
     return Boolean(permitidos && permitidos.includes(rol));
 }
 
+// Permiso "Validar lecturas" (espejo de ROLES_VALIDAR_LECTURAS en Modulos/Permisos.py).
+const ROLES_VALIDAR_LECTURAS = ["Coordinación de renta", "Facturación"];
+
+function puedeValidarLecturas(rol) {
+    return rol === ADMIN_ROLE || ROLES_VALIDAR_LECTURAS.includes(rol);
+}
+
 function puedeEliminar(rol) {
     return rol === ADMIN_ROLE;
 }
