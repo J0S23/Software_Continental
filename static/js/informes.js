@@ -362,6 +362,53 @@ function renderFichaContrato(data) {
     });
 }
 
+async function cargarFichaEquipo() {
+    const id = $("fichaEquipoId").value;
+    if (!id) return;
+    try {
+        const data = await apiJson(`/api/equipos-detalle/${id}`);
+        renderFichaEquipo(data);
+    } catch (error) {
+        mostrarToast(error.message, "error");
+    }
+}
+
+function renderFichaEquipo(data) {
+    // Seccion 5: lo calculado primero (instalacion, contadores, mantenimientos,
+    // fallas, valor) y despues todos los datos guardados del equipo.
+    const container = $("fichaEquipoDetail");
+    container.replaceChildren();
+    const e = data.equipo || {};
+    const t = data.tecnico || {};
+    const f = data.financiero || {};
+    const i = data.instalacion_actual;
+    const numero = (v) => (v === null || v === undefined ? "N/D" : Number(v).toLocaleString("es-CO"));
+    container.append(
+        keyValue("Equipo", [e.codigo_interno, e.marca, e.modelo, e.numero_serie && `serie ${e.numero_serie}`].filter(Boolean).join(" · ") || "N/D"),
+        keyValue("Estado", `${e.estado_equipo || "N/D"} / tecnico: ${e.estado_tecnico || "N/D"}`),
+        keyValue("Instalado en", i ? `${i.cliente || "Cliente " + i.cliente_id} · contrato ${i.numero_contrato || i.contrato_id}${i.sede ? " · " + i.sede : ""}` : "No esta instalado"),
+        keyValue("Contador actual B/N", numero(t.contador_actual_bn)),
+        keyValue("Contador actual color", numero(t.contador_actual_color)),
+        keyValue("Ultima lectura", t.ultima_lectura_id ? `${t.ultima_lectura_periodo || ""} (${fechaCorta(t.fecha_ultima_lectura)})` : "Sin lecturas"),
+        keyValue("Consumo del ultimo mes", t.consumo_ultimo_mes === null ? "N/D"
+            : `${numero(t.consumo_ultimo_mes)} pag.${t.uso_capacidad_porcentaje !== null ? ` (${t.uso_capacidad_porcentaje}% de la capacidad)` : ""}`),
+        keyValue("Ultimo preventivo", fechaCorta(t.ultimo_preventivo)),
+        keyValue("Proximo preventivo", fechaCorta(t.proximo_preventivo)),
+        keyValue("Ultimo correctivo", fechaCorta(t.ultimo_correctivo)),
+        keyValue("Fallas acumuladas", `${t.numero_fallas || 0}${t.fallas_recurrentes ? " (fallas recurrentes)" : ""}`),
+        keyValue("Valor de adquisicion", f.valor_adquisicion === null ? "N/D" : moneda(f.valor_adquisicion)),
+        keyValue("Depreciacion mensual", f.depreciacion_mensual === null ? "N/D" : moneda(f.depreciacion_mensual)),
+        keyValue(`Valor actual${f.valor_actual_es_calculado ? " (estimado)" : ""}`, f.valor_estimado_actual === null ? "N/D" : moneda(f.valor_estimado_actual)),
+        keyValue("Documentos", (data.documentos || []).map((d) => d.tipo_documento || d.nombre).join(", ") || "Ninguno"),
+    );
+    (t.fallas_reportadas || []).forEach((falla) => container.appendChild(keyValue("Falla reportada", falla)));
+    (t.repuestos_cambiados || []).forEach((rep) => container.appendChild(keyValue("Repuestos cambiados", rep)));
+    Object.entries(e).forEach(([key, value]) => {
+        if (value === null || value === undefined || value === "") return;
+        container.appendChild(keyValue(labelize(key), formatearValor(value, { nombre: key })));
+    });
+}
+
 function renderDetalleInforme(containerId, data, links) {
     const container = $(containerId);
     container.replaceChildren();

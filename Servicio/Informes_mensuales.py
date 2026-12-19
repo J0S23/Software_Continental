@@ -354,12 +354,22 @@ def informe_por_equipo(periodo, equipo_id):
     costos = CostosRepositorio.obtener_por_equipo(equipo_id, periodo)
     costos_total = sum(c.valor_total or 0 for c in costos)
 
+    correctivos_mes = [
+        s for s in ServicioRepositorio.obtener_todos()
+        if s.equipo_id == equipo_id and s.mantenimiento == TipoMantenimiento.CORRECTIVO
+        and _en_periodo(s.fecha_solicitud or s.fecha_creacion, mes, anio)
+    ]
+    preventivos_mes = [
+        p for p in MantenimientosPreventivosRepositorio.obtener_por_equipo(equipo_id)
+        if p.fecha_realizada and _en_periodo(p.fecha_realizada, mes, anio)
+    ]
+
     return {
         "periodo": periodo,
         "equipo_id": equipo_id,
-        # Bloqueado: Equipos no tiene columnas 'codigo' ni 'marca'.
-        "codigo": None,
-        "marca": None,
+        "codigo": equipo.codigo_interno,
+        "marca": equipo.marca,
+        "modelo": equipo.modelo,
         "numero_serie": equipo.numero_serie,
         # Desbloqueado: Equipos.cliente_id/contrato_id ya existen en el modelo.
         "cliente_id": equipo.cliente_id,
@@ -372,9 +382,9 @@ def informe_por_equipo(periodo, equipo_id):
         "ingreso_generado": None,
         "costos": costos_total,
         "rentabilidad": None,
-        "numero_fallas": None,
-        "mantenimientos_preventivos": None,
-        "mantenimientos_correctivos": None,
+        "numero_fallas": len(correctivos_mes),
+        "mantenimientos_preventivos": len(preventivos_mes),
+        "mantenimientos_correctivos": len(correctivos_mes),
         "estado_tecnico": equipo.estado_tecnico,
     }
 
