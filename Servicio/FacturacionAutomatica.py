@@ -10,6 +10,7 @@ from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Servicio.Informes_mensuales import _parse_periodo
 from Servicio.calculos_iva import calcular_iva
+from Servicio.reglas_contratos import fecha_vencimiento_factura
 from Modulos.enums import EmpresaFacturadora
 
 
@@ -192,7 +193,12 @@ def calcular_facturacion(contrato_id, periodo):
     otros_cargos = contrato.otros_cargos_mensuales or 0
     # Subtotal en los mismos terminos del contrato: si el contrato dice que sus
     # valores incluyen IVA, este subtotal tambien lo incluye (ver calculos_iva.py).
-    subtotal = round(valor_mensual_base + valor_adicional_bn + valor_adicional_color + otros_cargos, 2)
+    # Descuento mensual del contrato (seccion 6.3), en pesos. No deja el subtotal negativo.
+    descuento = min(contrato.descuento_mensual or 0,
+                    valor_mensual_base + valor_adicional_bn + valor_adicional_color + otros_cargos)
+    subtotal = round(
+        valor_mensual_base + valor_adicional_bn + valor_adicional_color + otros_cargos - descuento, 2
+    )
 
     incluye_iva = bool(contrato.incluye_iva)
     porcentaje_iva = contrato.porcentaje_iva if contrato.porcentaje_iva is not None else 0
@@ -214,6 +220,7 @@ def calcular_facturacion(contrato_id, periodo):
         "valor_adicional_color": valor_adicional_color,
         "valor_mensual_base": valor_mensual_base,
         "otros_cargos": otros_cargos,
+        "descuento": round(descuento, 2),
         "subtotal": subtotal,
         "incluye_iva": incluye_iva,
         "porcentaje_iva": porcentaje_iva,
@@ -221,6 +228,7 @@ def calcular_facturacion(contrato_id, periodo):
         "valor_iva": valor_iva,
         "total_facturado": total_facturado,
         "empresa_facturadora": contrato.empresa_facturadora.value if contrato.empresa_facturadora else None,
+        "dia_maximo_pago": contrato.dia_maximo_pago,
         "inconsistencias": inconsistencias,
     }
 
@@ -266,6 +274,10 @@ def generar_facturacion(
                 + " del contrato. Usa forzar=True para facturar solo con los equipos que si "
                 "tienen lectura."
             )
+
+    # Si no se dio fecha de vencimiento, sale del "dia maximo de pago" del contrato.
+    if fecha_vencimiento is None:
+        fecha_vencimiento = fecha_vencimiento_factura(fecha_factura, calculo["dia_maximo_pago"])
 
     # Si al generar no se eligio empresa, se usa la que tiene el contrato.
     if empresa_factura is None and calculo["empresa_facturadora"]:

@@ -42,6 +42,44 @@ class Contratos(Base):
     # La facturacion automatica la usa si al generar no se elige otra.
     empresa_facturadora = Column(SQLEnum(EmpresaFacturadora), nullable=True)
 
+    # --- Paso 14 (seccion 6 del documento). Todos opcionales: los contratos
+    # que ya existen quedan con NULL. Textos con lista de opciones se guardan
+    # como String (no Enum de la base) para no exigir ALTER TYPE en Postgres.
+    # 6.1 Informacion general
+    sede_id = Column(Integer, nullable=True)
+    ejecutivo_comercial = Column(String, nullable=True)
+    responsable_operativo = Column(String, nullable=True)
+    duracion_meses = Column(Integer, nullable=True)  # se calcula de las fechas si no se digita
+    numero_orden_compra = Column(String, nullable=True)
+    fecha_aprobacion = Column(DateTime, nullable=True)
+    fecha_instalacion = Column(DateTime, nullable=True)
+    fecha_proxima_renovacion = Column(DateTime, nullable=True)
+    observaciones_contractuales = Column(String, nullable=True)
+    # 6.3 Condiciones economicas
+    descuento_mensual = Column(Float, nullable=True)  # en pesos, se resta del subtotal al facturar
+    forma_pago = Column(String, nullable=True)
+    dia_corte = Column(Integer, nullable=True)
+    dia_facturacion = Column(Integer, nullable=True)
+    dia_maximo_pago = Column(Integer, nullable=True)  # da la fecha de vencimiento de la factura
+    retenciones_aplicables = Column(String, nullable=True)
+    observaciones_economicas = Column(String, nullable=True)
+    # 6.4 Condiciones de servicio
+    tiempo_respuesta_horas = Column(Integer, nullable=True)
+    tiempo_solucion_horas = Column(Integer, nullable=True)
+    horario_atencion = Column(String, nullable=True)
+    preventivo_incluido = Column(Boolean, nullable=True)
+    frecuencia_preventivo = Column(String, nullable=True)
+    correctivo_incluido = Column(Boolean, nullable=True)
+    repuestos_incluidos = Column(Boolean, nullable=True)
+    toner_incluido = Column(Boolean, nullable=True)
+    toner_respaldo_en_sitio = Column(Boolean, nullable=True)
+    equipo_respaldo_incluido = Column(Boolean, nullable=True)
+    condiciones_equipo_respaldo = Column(String, nullable=True)
+    servicios_excluidos = Column(String, nullable=True)
+    condiciones_electricas = Column(String, nullable=True)
+    penalidades = Column(String, nullable=True)
+    observaciones_servicio = Column(String, nullable=True)
+
     @staticmethod
     def crear_tabla():
         Base.metadata.create_all(bind=engine)

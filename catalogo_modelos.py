@@ -36,6 +36,13 @@ from Persistencia.ServicioRepositorio import ServicioRepositorio
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Persistencia.ContactosClienteRepositorio import ContactosClienteRepositorio
 from Modulos.ContactosCliente import TIPOS_CONTACTO
+from Servicio.reglas_contratos import (
+    ESTADOS_CONTRATO,
+    TIPOS_CONTRATO,
+    FORMAS_LEGALIZACION,
+    FRECUENCIAS_PREVENTIVO,
+    FORMAS_PAGO,
+)
 
 # Opciones de la seccion 3.3. Se guardan como texto (no Enum de la base): los
 # clientes viejos pueden tener otro texto y no se rompen.
@@ -187,17 +194,28 @@ CATALOGO_DATOS = {
         "etiqueta": "Contratos",
         "modelo": ContratosRepositorio,
         "campos": [
+            # Seccion 6.1: informacion general.
             campo("numero_contrato", "Numero de contrato"),
             campo("cliente_id", "Cliente", "number"),
-            campo("estado_contrato", "Estado del contrato"),
-            campo("tipo_contrato", "Tipo de contrato"),
-            campo("forma_legalizacion", "Forma de legalizacion"),
+            campo("sede_id", "Sede principal (id)", "number", requerido=False),
+            campo("estado_contrato", "Estado del contrato", "select", ESTADOS_CONTRATO),
+            campo("tipo_contrato", "Tipo de contrato", "select", TIPOS_CONTRATO),
+            campo("forma_legalizacion", "Forma de legalizacion", "select", FORMAS_LEGALIZACION),
+            campo("numero_orden_compra", "Numero de orden de compra", requerido=False),
+            campo("ejecutivo_comercial", "Ejecutivo comercial", requerido=False),
+            campo("responsable_operativo", "Responsable operativo", requerido=False),
             campo("poliza_contrato", "Póliza de contrato", requerido=False),
             campo("poliza_seriedad", "Póliza de seriedad", requerido=False),
             # Legado: contratos nuevos deberian usar el tipo "contrato_equipos" para asociar uno o varios equipos en vez de este campo unico.
             campo("equipo_id", "Equipo (legado, usar 'Equipos por Contrato')", "number", requerido=False),
+            campo("fecha_aprobacion", "Fecha de aprobacion", "date", requerido=False),
             campo("fecha_inicio", "Fecha de inicio", "date"),
+            campo("fecha_instalacion", "Fecha de instalacion", "date", requerido=False),
             campo("fecha_fin", "Fecha de fin", "date", requerido=False),
+            campo("duracion_meses", "Duracion en meses (vacio = se calcula de las fechas)", "number", requerido=False),
+            campo("fecha_proxima_renovacion", "Fecha de proxima renovacion", "date", requerido=False),
+            campo("observaciones_contractuales", "Observaciones contractuales", requerido=False),
+            # Seccion 6.3: condiciones economicas (moneda siempre COP).
             campo("valor_mensual_base", "Valor mensual base", "number"),
             campo("paginas_bn_incluidas", "Paginas B/N incluidas", "number"),
             campo("paginas_color_incluidas", "Paginas color incluidas", "number"),
@@ -209,6 +227,29 @@ CATALOGO_DATOS = {
             campo("incluye_iva", "Los valores ya incluyen IVA", "boolean", ["Si", "No"], requerido=False),
             campo("porcentaje_iva", "Porcentaje de IVA (19 por defecto, 0 si es exento)", "number", requerido=False),
             campo("empresa_facturadora", "Empresa que factura", "select", opciones_enum(EmpresaFacturadora), requerido=False),
+            campo("descuento_mensual", "Descuento mensual (en pesos)", "number", requerido=False),
+            campo("forma_pago", "Forma de pago", "select", FORMAS_PAGO, requerido=False),
+            campo("dia_corte", "Dia de corte (1-31)", "number", requerido=False),
+            campo("dia_facturacion", "Dia de facturacion (1-31)", "number", requerido=False),
+            campo("dia_maximo_pago", "Dia maximo de pago (1-31)", "number", requerido=False),
+            campo("retenciones_aplicables", "Retenciones aplicables", requerido=False),
+            campo("observaciones_economicas", "Observaciones economicas", requerido=False),
+            # Seccion 6.4: condiciones de servicio.
+            campo("tiempo_respuesta_horas", "Tiempo de respuesta (horas)", "number", requerido=False),
+            campo("tiempo_solucion_horas", "Tiempo de solucion (horas)", "number", requerido=False),
+            campo("horario_atencion", "Horario de atencion", requerido=False),
+            campo("preventivo_incluido", "Mantenimiento preventivo incluido", "boolean", ["Si", "No"], requerido=False),
+            campo("frecuencia_preventivo", "Frecuencia del preventivo", "select", FRECUENCIAS_PREVENTIVO, requerido=False),
+            campo("correctivo_incluido", "Mantenimiento correctivo incluido", "boolean", ["Si", "No"], requerido=False),
+            campo("repuestos_incluidos", "Repuestos incluidos", "boolean", ["Si", "No"], requerido=False),
+            campo("toner_incluido", "Toner incluido", "boolean", ["Si", "No"], requerido=False),
+            campo("toner_respaldo_en_sitio", "Toner de respaldo en sitio", "boolean", ["Si", "No"], requerido=False),
+            campo("equipo_respaldo_incluido", "Equipo de respaldo incluido", "boolean", ["Si", "No"], requerido=False),
+            campo("condiciones_equipo_respaldo", "Condiciones del equipo de respaldo", requerido=False),
+            campo("servicios_excluidos", "Servicios excluidos", requerido=False),
+            campo("condiciones_electricas", "Condiciones electricas requeridas", requerido=False),
+            campo("penalidades", "Penalidades", requerido=False),
+            campo("observaciones_servicio", "Observaciones de servicio", requerido=False),
             # "mantenimiento" no se expone: siempre queda Preventivo por defecto (se fija una sola vez).
         ],
         "enumeraciones": {
@@ -223,6 +264,7 @@ CATALOGO_DATOS = {
             campo("equipo_id", "Equipo", "number"),
             campo("sede", "Sede", requerido=False),
             campo("area_uso", "Area de uso", requerido=False),
+            campo("fecha_instalacion", "Fecha de instalacion (vacio = hoy)", "date", requerido=False),
             campo("contador_inicial_bn", "Contador inicial B/N", "number", requerido=False),
             campo("contador_inicial_color", "Contador inicial color", "number", requerido=False),
             campo("usuario_responsable", "Usuario responsable", requerido=False),

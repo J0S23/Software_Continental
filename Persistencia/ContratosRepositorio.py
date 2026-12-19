@@ -1,4 +1,6 @@
 from base_de_datos import SessionLocal
+from errores import ErrorDeNegocio
+from Servicio.reglas_contratos import CAMPOS_DETALLE, validar_y_completar
 from Modulos.Contratos import Contratos
 
 
@@ -12,10 +14,20 @@ class ContratosRepositorio:
         valor_pagina_adicional_bn=0, valor_pagina_adicional_color=0,
         escaneos_incluidos=0, valor_escaneo_adicional=0,
         incluye_iva=False, porcentaje_iva=19, otros_cargos_mensuales=0,
-        empresa_facturadora=None, sesion=None):
+        empresa_facturadora=None, sesion=None, **detalles):
+        # **detalles: columnas del paso 14 (seccion 6), ver reglas_contratos.CAMPOS_DETALLE.
+        desconocidos = set(detalles) - CAMPOS_DETALLE
+        if desconocidos:
+            raise ErrorDeNegocio(f"Campos de contrato desconocidos: {', '.join(sorted(desconocidos))}")
+        valores = validar_y_completar({
+            **detalles, "fecha_inicio": fecha_inicio, "fecha_fin": fecha_fin,
+            "valor_mensual_base": valor_mensual_base, "otros_cargos_mensuales": otros_cargos_mensuales,
+        })
+        detalles = {k: v for k, v in valores.items() if k in CAMPOS_DETALLE}
         db = sesion if sesion is not None else SessionLocal()
         try:
             nuevo_contrato = Contratos(
+                **detalles,
                 numero_contrato=numero_contrato, cliente_id=cliente_id,
                 estado_contrato=estado_contrato, tipo_contrato=tipo_contrato,
                 forma_legalizacion=forma_legalizacion, fecha_inicio=fecha_inicio,
@@ -85,6 +97,13 @@ class ContratosRepositorio:
             contrato = db.query(Contratos).filter(Contratos.id == contrato_id).first()
             if not contrato:
                 return None
+            # Se valida con los valores FINALES (lo nuevo encima de lo guardado).
+            # Si cambian las fechas y no se digito duracion, se recalcula.
+            actuales = {c.name: getattr(contrato, c.name) for c in Contratos.__table__.columns}
+            if ("fecha_inicio" in valores or "fecha_fin" in valores) and "duracion_meses" not in valores:
+                actuales["duracion_meses"] = None
+            valores = {k: v for k, v in validar_y_completar({**actuales, **valores}).items()
+                       if k in valores or k == "duracion_meses"}
             for campo, valor in valores.items():
                 setattr(contrato, campo, valor)
             if sesion is None:
