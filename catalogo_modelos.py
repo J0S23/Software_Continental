@@ -34,6 +34,13 @@ from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
 from Persistencia.RepuestosRepositorio import RepuestosRepositorio
 from Persistencia.ServicioRepositorio import ServicioRepositorio
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
+from Persistencia.ContactosClienteRepositorio import ContactosClienteRepositorio
+from Modulos.ContactosCliente import TIPOS_CONTACTO
+
+# Opciones de la seccion 3.3. Se guardan como texto (no Enum de la base): los
+# clientes viejos pueden tener otro texto y no se rompen.
+CONDICIONES_PAGO = ["Contado", "Credito 15 dias", "Credito 30 dias", "Credito 45 dias", "Otra"]
+ESTADOS_CARTERA_CLIENTE = ["Al dia", "Vencido", "Suspendido", "En acuerdo de pago"]
 
 
 def campo(nombre, etiqueta, tipo="text", opciones=None, requerido=True):
@@ -63,25 +70,58 @@ CATALOGO_DATOS = {
         "etiqueta": "Clientes",
         "modelo": ClientesRepositorio,
         "campos": [
-            campo("nombre", "Nombre"),
-            campo("cliente_id", "Cliente ID"),
+            # Seccion 3.1: informacion basica.
+            campo("cliente_id", "Codigo interno"),
+            campo("nombre", "Razon social"),
+            campo("nombre_comercial", "Nombre comercial", requerido=False),
             campo("tipo_cliente", "Tipo de cliente", "select", opciones_enum(TipoCliente)),
-            campo("estado_cliente", "Estado", "select", opciones_enum(EstadoCliente)),
-            campo("condicion_pago", "Condicion de pago"),
-            campo("estado_cartera_cliente", "Estado de cartera"),
-            campo("telefono", "Telefono", requerido=False),
-            campo("celular", "Celular", requerido=False),
-            campo("nit", "NIT", requerido=False),
+            campo("nit", "NIT o identificacion", requerido=False),
+            campo("digito_verificacion", "Digito de verificacion", requerido=False),
+            campo("regimen_tributario", "Regimen tributario", requerido=False),
+            campo("sector_economico", "Sector economico", requerido=False),
+            campo("actividad_principal", "Actividad principal", requerido=False),
             campo("ciudad", "Ciudad", requerido=False),
             campo("departamento", "Departamento", requerido=False),
             campo("direccion_principal", "Direccion principal", requerido=False),
-            campo("correo", "Correo", requerido=False),
+            campo("telefono", "Telefono fijo", requerido=False),
+            campo("celular", "Celular", requerido=False),
+            campo("correo", "Correo principal", requerido=False),
+            campo("pagina_web", "Pagina web", requerido=False),
+            campo("estado_cliente", "Estado", "select", opciones_enum(EstadoCliente)),
+            campo("multiempresa", "Empresa que factura", "select",
+                  opciones_enum(EmpresaFacturadora), requerido=False),
             campo("vendedor_comercial", "Vendedor comercial", requerido=False),
+            # Seccion 3.3: informacion financiera (lo calculado -- saldo, facturas
+            # vencidas, dias promedio de pago, historial -- sale de
+            # /api/cartera-calculada/clientes/{id}, no se digita).
+            campo("condicion_pago", "Condicion de pago", "select", CONDICIONES_PAGO),
+            campo("cupo_credito", "Cupo de credito aprobado", "number", requerido=False),
+            campo("estado_cartera_cliente", "Estado de cartera", "select", ESTADOS_CARTERA_CLIENTE),
+            campo("responsable_cartera", "Responsable de cartera", requerido=False),
+            campo("observaciones_financieras", "Observaciones financieras", requerido=False),
+            campo("notas_internas", "Notas internas", requerido=False),
         ],
         "enumeraciones": {
             "tipo_cliente": TipoCliente,
             "estado_cliente": EstadoCliente,
+            "multiempresa": EmpresaFacturadora,
         },
+    },
+    "contactos_cliente": {
+        "etiqueta": "Contactos de cliente",
+        "modelo": ContactosClienteRepositorio,
+        "campos": [
+            campo("cliente_id", "Cliente", "number"),
+            campo("nombre", "Nombre del contacto"),
+            campo("cargo", "Cargo", requerido=False),
+            campo("area", "Area", requerido=False),
+            campo("telefono", "Telefono", requerido=False),
+            campo("celular", "Celular", requerido=False),
+            campo("correo", "Correo", requerido=False),
+            campo("tipo_contacto", "Tipo de contacto", "select", TIPOS_CONTACTO, requerido=False),
+            campo("contacto_principal", "Contacto principal", "boolean", ["Si", "No"], requerido=False),
+            campo("observaciones", "Observaciones", requerido=False),
+        ],
     },
     "sedes": {
         "etiqueta": "Sedes",

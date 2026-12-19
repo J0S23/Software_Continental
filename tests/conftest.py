@@ -20,6 +20,7 @@ from passlib.context import CryptContext
 
 from app import app
 from base_de_datos import Base, crear_tablas, motor
+from configuracion import limiter
 from Modulos.enums import EstadoAprobacion, RolUsuario
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 
@@ -56,6 +57,16 @@ def preparar_base_datos():
     motor.dispose()
     if ES_SQLITE and RUTA_BD_PRUEBA.exists():
         RUTA_BD_PRUEBA.unlink()
+
+
+@pytest.fixture(autouse=True)
+def reiniciar_limite_de_login():
+    # /auth/login permite 10 intentos por minuto (configuracion.limiter). La
+    # suite completa hace mas logins que eso en menos de un minuto, asi que
+    # cada prueba empieza con el contador en cero; si no, las ultimas
+    # pruebas que inician sesion fallaban con 429 segun el orden en que corran.
+    limiter.reset()
+    yield
 
 
 @pytest.fixture

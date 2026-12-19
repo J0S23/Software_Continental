@@ -28,7 +28,7 @@ const ROLE_OPTIONS = [
 
 const HIDDEN_DATA_TYPES = new Set(["usuarios"]);
 const IMPORTABLE_TYPES = new Set([
-    "clientes", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
+    "clientes", "contactos_cliente", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
     "facturacion", "pagos", "compromisos_pago", "costos", "cartera", "rentabilidad",
     "mantenimientos_preventivos", "servicios", "cambios_retiros", "equipos_respaldo",
     "tipos_insumo", "insumos", "entregas_toner", "repuestos",
@@ -39,6 +39,7 @@ const TIPOS_SOLO_ADMIN_ESCRITURA = new Set(["usuarios"]);
 const PERMISOS_CREAR_EDITAR = {
     clientes: ["Coordinación de renta", "Ejecutivo comercial"],
     sedes: ["Coordinación de renta", "Ejecutivo comercial"],
+    contactos_cliente: ["Coordinación de renta", "Ejecutivo comercial"],
     equipos: ["Coordinación de renta", "Servicio técnico"],
     contrato_equipos: ["Coordinación de renta"],
     contratos: ["Coordinación de renta", "Ejecutivo comercial"],
@@ -78,7 +79,7 @@ function vistaPermitida(view) {
 // Los 4 grupos del catálogo de datos: cada uno tiene su propio item del
 // menú, pero comparten la misma plantilla de "workspace" (#view-datos).
 const DATA_GROUP_VIEWS = [
-    { view: "base_comercial", title: "Base comercial", eyebrow: "Clientes y contratos", keys: ["clientes", "sedes", "contratos", "contrato_equipos", "equipos"] },
+    { view: "base_comercial", title: "Base comercial", eyebrow: "Clientes y contratos", keys: ["clientes", "contactos_cliente", "sedes", "contratos", "contrato_equipos", "equipos"] },
     { view: "operacion_mensual", title: "Operación mensual", eyebrow: "Lecturas y facturación", keys: ["lecturas", "facturacion", "pagos", "compromisos_pago", "costos", "rentabilidad"] },
     { view: "servicio_tecnico", title: "Servicio técnico", eyebrow: "Mantenimiento y soporte", keys: ["servicios", "mantenimientos_preventivos", "cambios_retiros", "equipos_respaldo"] },
     { view: "inventario", title: "Inventario", eyebrow: "Insumos y repuestos", keys: ["tipos_insumo", "insumos", "entregas_toner", "repuestos"] },
