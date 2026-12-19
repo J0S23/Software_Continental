@@ -3,6 +3,7 @@
 
 from datetime import datetime
 
+from base_de_datos import SessionLocal
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
 from Persistencia.EquiposRepositorio import EquiposRepositorio
@@ -11,6 +12,7 @@ from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Servicio.Informes_mensuales import _parse_periodo
 from Servicio.calculos_iva import calcular_iva
 from Servicio.reglas_contratos import fecha_vencimiento_factura
+from Servicio.reglas_lecturas import ESTADOS_FACTURABLES, FACTURADA, adicionales, consumo, normalizar_estado
 from Modulos.enums import EmpresaFacturadora
 
 
@@ -23,6 +25,7 @@ class _AsignacionLegado:
         self.equipo_id = equipo_id
         self.contador_inicial_bn = equipo.contador_inicial_bn or 0 if equipo else 0
         self.contador_inicial_color = equipo.contador_inicial_color or 0 if equipo else 0
+        self.contador_inicial_escaner = equipo.contador_inicial_escaner if equipo else None
 
 
 def _periodo_de_lectura(lectura):
@@ -84,6 +87,16 @@ def _contador_anterior(lectura_anterior, asignacion):
     return asignacion.contador_inicial_bn or 0, asignacion.contador_inicial_color or 0
 
 
+def _contador_anterior_escaner(lectura_anterior, asignacion):
+    #Igual que _contador_anterior pero para el escaner, que es opcional: si la lectura anterior no
+    #traia escaner, se usa el contador inicial de escaner de la asignacion. Devuelve None si no hay
+    #ningun punto de partida: en ese caso la lectura actual queda como base y ese mes no se cobra
+    #escaneo (cobrar desde 0 seria cobrarle al cliente toda la vida del equipo).
+    if lectura_anterior and lectura_anterior.contador_escaner is not None:
+        return lectura_anterior.contador_escaner
+    return getattr(asignacion, "contador_inicial_escaner", None)
+
+
 def _asignaciones_del_contrato(contrato):
     #Equipos activos del contrato segun la tabla contrato_equipos. Si todavia no tiene ninguna fila ahi (contrato no migrado) y el contrato
     #tiene el Contratos.equipo_id viejo poblado, cae al modo de compatibilidad de un solo equipo para no romper la facturacion mientras se migra.
@@ -121,9 +134,12 @@ def calcular_facturacion(contrato_id, periodo):
 
     consumo_total_bn = 0
     consumo_total_color = 0
+    consumo_total_escaner = 0
     detalle_equipos = []
     equipos_sin_lectura = []
+    lecturas_sin_validar = []
     inconsistencias = []
+    avisos = []
 
     for asignacion in asignaciones:
         equipo = EquiposRepositorio.obtener_por_id(asignacion.equipo_id)
@@ -142,7 +158,16 @@ def calcular_facturacion(contrato_id, periodo):
             equipos_sin_lectura.append(asignacion.equipo_id)
             continue
 
+        estado = normalizar_estado(lectura_actual.estado_lectura)
+        if estado not in ESTADOS_FACTURABLES:
+            # Paso 16: solo se cobra lo validado. El calculo se muestra igual
+            # (sirve de preview) pero generar_facturacion() no deja guardar.
+            lecturas_sin_validar.append({
+                "lectura_id": lectura_actual.id, "equipo_id": asignacion.equipo_id, "estado": estado,
+            })
+
         contador_anterior_bn, contador_anterior_color = _contador_anterior(lectura_anterior, asignacion)
+        contador_anterior_escaner = _contador_anterior_escaner(lectura_anterior, asignacion)
         # Un contador que baja es un error de lectura o un cambio de equipo sin
         # registrar: antes daba consumo 0 sin avisar y se dejaban de cobrar paginas.
         for nombre, actual, anterior in (
@@ -157,12 +182,30 @@ def calcular_facturacion(contrato_id, periodo):
         consumo_bn = max(0, (lectura_actual.contador_bn or 0) - contador_anterior_bn)
         consumo_color = max(0, (lectura_actual.contador_color or 0) - contador_anterior_color)
 
+        # Escaner (seccion 8.1): solo si la lectura trae ese contador.
+        consumo_escaner = 0
+        if lectura_actual.contador_escaner is not None:
+            if contador_anterior_escaner is None:
+                avisos.append(
+                    f"El equipo {asignacion.equipo_id} no tiene contador de escaner anterior ni inicial: "
+                    f"{lectura_actual.contador_escaner} queda como punto de partida y este mes no se cobran escaneos."
+                )
+            else:
+                consumo_escaner, bajo = consumo(lectura_actual.contador_escaner, contador_anterior_escaner)
+                if bajo:
+                    inconsistencias.append(
+                        f"El contador escaner del equipo {asignacion.equipo_id} bajo de {contador_anterior_escaner} "
+                        f"a {lectura_actual.contador_escaner}: revisa la lectura o registra el cambio de equipo."
+                    )
+
         consumo_total_bn += consumo_bn
         consumo_total_color += consumo_color
+        consumo_total_escaner += consumo_escaner
 
         detalle_equipos.append({
             "equipo_id": asignacion.equipo_id,
             "lectura_id": lectura_actual.id,
+            "estado_lectura": estado,
             "origen_contador_anterior": "lectura_anterior" if lectura_anterior else "contador_inicial_asignacion",
             "contador_anterior_bn": contador_anterior_bn,
             "contador_actual_bn": lectura_actual.contador_bn,
@@ -170,6 +213,9 @@ def calcular_facturacion(contrato_id, periodo):
             "contador_anterior_color": contador_anterior_color,
             "contador_actual_color": lectura_actual.contador_color,
             "consumo_color": consumo_color,
+            "contador_anterior_escaner": contador_anterior_escaner,
+            "contador_actual_escaner": lectura_actual.contador_escaner,
+            "consumo_escaner": consumo_escaner,
         })
 
     if not detalle_equipos:
@@ -181,24 +227,28 @@ def calcular_facturacion(contrato_id, periodo):
 
     # Las paginas incluidas son una condicion economica del CONTRATO,no de cada equipo por separado: se comparan contra el consumo TOTAL sumado de todos los
     # equipos activos, igual que ya se hacia (de forma implicita) cuando solo habia un equipo.
-    adicionales_bn = max(0, consumo_total_bn - paginas_bn_incluidas)
-    adicionales_color = max(0, consumo_total_color - paginas_color_incluidas)
+    adicionales_bn = adicionales(consumo_total_bn, paginas_bn_incluidas)
+    adicionales_color = adicionales(consumo_total_color, paginas_color_incluidas)
+    # Escaneos incluidos y tarifa de escaneo son del contrato, igual que las paginas.
+    escaneos_incluidos = contrato.escaneos_incluidos or 0
+    escaneos_adicionales = adicionales(consumo_total_escaner, escaneos_incluidos)
 
     # Redondeo a centavos: los valores son Float y sin esto aparecian
     # subtotales como 70.30000000000001.
     valor_adicional_bn = round(adicionales_bn * (contrato.valor_pagina_adicional_bn or 0), 2)
     valor_adicional_color = round(adicionales_color * (contrato.valor_pagina_adicional_color or 0), 2)
+    valor_adicional_escaneo = round(escaneos_adicionales * (contrato.valor_escaneo_adicional or 0), 2)
 
     valor_mensual_base = contrato.valor_mensual_base or 0
     otros_cargos = contrato.otros_cargos_mensuales or 0
     # Subtotal en los mismos terminos del contrato: si el contrato dice que sus
     # valores incluyen IVA, este subtotal tambien lo incluye (ver calculos_iva.py).
     # Descuento mensual del contrato (seccion 6.3), en pesos. No deja el subtotal negativo.
-    descuento = min(contrato.descuento_mensual or 0,
-                    valor_mensual_base + valor_adicional_bn + valor_adicional_color + otros_cargos)
-    subtotal = round(
-        valor_mensual_base + valor_adicional_bn + valor_adicional_color + otros_cargos - descuento, 2
+    antes_de_descuento = (
+        valor_mensual_base + valor_adicional_bn + valor_adicional_color + valor_adicional_escaneo + otros_cargos
     )
+    descuento = min(contrato.descuento_mensual or 0, antes_de_descuento)
+    subtotal = round(antes_de_descuento - descuento, 2)
 
     incluye_iva = bool(contrato.incluye_iva)
     porcentaje_iva = contrato.porcentaje_iva if contrato.porcentaje_iva is not None else 0
@@ -218,6 +268,10 @@ def calcular_facturacion(contrato_id, periodo):
         "paginas_color_incluidas": paginas_color_incluidas,
         "paginas_adicionales_color": adicionales_color,
         "valor_adicional_color": valor_adicional_color,
+        "consumo_escaner": consumo_total_escaner,
+        "escaneos_incluidos": escaneos_incluidos,
+        "escaneos_adicionales": escaneos_adicionales,
+        "valor_adicional_escaneo": valor_adicional_escaneo,
         "valor_mensual_base": valor_mensual_base,
         "otros_cargos": otros_cargos,
         "descuento": round(descuento, 2),
@@ -230,6 +284,8 @@ def calcular_facturacion(contrato_id, periodo):
         "empresa_facturadora": contrato.empresa_facturadora.value if contrato.empresa_facturadora else None,
         "dia_maximo_pago": contrato.dia_maximo_pago,
         "inconsistencias": inconsistencias,
+        "lecturas_sin_validar": lecturas_sin_validar,
+        "avisos": avisos,
     }
 
 
@@ -248,10 +304,23 @@ def generar_facturacion(
     #    facturar un consumo incompleto sin que el usuario lo sepa).
     #Los tres bloqueos se pueden saltar con forzar=True, para cuando el usuario ya vio la
     #advertencia y decide facturar de todas formas solo con los equipos que si tienen lectura.
+    #Paso 16: ademas bloquea SIEMPRE (forzar no lo salta) si alguna lectura usada no esta validada:
+    #validar es un permiso aparte ("Validar lecturas") y no se puede saltar desde facturacion.
+    #Al guardar la factura, las lecturas usadas pasan a "facturada" en la misma transaccion.
 
     calculo = calcular_facturacion(contrato_id, periodo)
     if calculo is None:
         return None
+
+    if calculo["lecturas_sin_validar"]:
+        raise ValueError(
+            "No se genero la factura: hay lecturas sin validar en este periodo ("
+            + ", ".join(
+                f"lectura {l['lectura_id']} del equipo {l['equipo_id']} en estado {l['estado']}"
+                for l in calculo["lecturas_sin_validar"]
+            )
+            + "). Validalas primero."
+        )
 
     if not forzar:
         ya_facturado = FacturacionRepositorio.obtener_por_contrato(contrato_id, periodo)
@@ -283,7 +352,30 @@ def generar_facturacion(
     if empresa_factura is None and calculo["empresa_facturadora"]:
         empresa_factura = EmpresaFacturadora(calculo["empresa_facturadora"])
 
-    return FacturacionRepositorio.agregar(
+    sesion = SessionLocal()
+    sesion.expire_on_commit = False
+    try:
+        factura = FacturacionRepositorio.agregar(
+            sesion=sesion,
+            **_valores_factura(calculo, periodo, contrato_id, numero_factura, fecha_factura,
+                               estado_factura, empresa_factura, fecha_vencimiento),
+        )
+        for detalle in calculo["equipos"]:
+            LecturasRepositorio.cambiar_estado(
+                detalle["lectura_id"], FACTURADA, sesion=sesion, factura_id=factura.id,
+            )
+        sesion.commit()
+        return factura
+    except Exception:
+        sesion.rollback()
+        raise
+    finally:
+        sesion.close()
+
+
+def _valores_factura(calculo, periodo, contrato_id, numero_factura, fecha_factura,
+                     estado_factura, empresa_factura, fecha_vencimiento):
+    return dict(
         periodo=periodo,
         cliente_id=calculo["cliente_id"],
         contrato_id=contrato_id,
@@ -295,6 +387,7 @@ def generar_facturacion(
         valor_mensual_base=calculo["valor_mensual_base"],
         valor_adicionales_bn=calculo["valor_adicional_bn"],
         valor_adicionales_color=calculo["valor_adicional_color"],
+        valor_adicionales_escaneo=calculo["valor_adicional_escaneo"],
         otros_cargos=calculo["otros_cargos"],
         subtotal=calculo["subtotal"],
         incluye_iva=calculo["incluye_iva"],
