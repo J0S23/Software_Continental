@@ -31,6 +31,7 @@ from Modulos.Cartera import Cartera  # noqa: F401
 from Modulos.Lecturas import Lecturas  # noqa: F401
 from Modulos.Rentabilidad import Rentabilidad  # noqa: F401
 from Modulos.Sedes import Sedes  # noqa: F401
+from Modulos.ContactosCliente import ContactoCliente  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
