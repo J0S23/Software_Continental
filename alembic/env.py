@@ -100,13 +100,22 @@ def run_migrations_online() -> None:
         # desde los modelos (igual que crear_tablas() al arrancar la app) y se marca
         # la base como al dia (equivale a `alembic stamp head`). Con una base que ya
         # tiene tablas, todo sigue igual: se aplican las migraciones pendientes.
-        if not inspect(connection).get_table_names():
+        base_vacia = not inspect(connection).get_table_names()
+        # inspect() abre una transaccion implicita (SQLAlchemy 2.0). Hay que
+        # cerrarla aqui: si queda abierta, Alembic cree que la transaccion es de
+        # otro, no hace COMMIT, y en Postgres las migraciones se deshacen al
+        # cerrar la conexion (el comando termina "bien" pero no aplica nada).
+        connection.commit()
+
+        if base_vacia:
             Base.metadata.create_all(connection)
-            connection.commit()
             context.configure(connection=connection, target_metadata=target_metadata)
-            cabeza = ScriptDirectory.from_config(config).get_current_head()
-            with context.begin_transaction():
-                context.get_context().stamp(ScriptDirectory.from_config(config), cabeza)
+            script = ScriptDirectory.from_config(config)
+            cabeza = script.get_current_head()
+            context.get_context().stamp(script, cabeza)
+            # COMMIT explicito: en SQLite (DDL no transaccional) Alembic no lo
+            # hace por su cuenta y la marca de version se perdia.
+            connection.commit()
             print(f"Base vacia: tablas creadas desde los modelos y marcada en {cabeza}.")
             return
 
