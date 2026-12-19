@@ -111,6 +111,12 @@ def listar_registros(modelo, skip=0, limit=None):
         with SesionLocal() as sesion:
             registros = sesion.query(modelo).all()
 
+    # Orden fijo por id. Sin ORDER BY, Postgres devuelve las filas en cualquier
+    # orden (un registro editado pasa al final de la lista) y la paginacion con
+    # skip/limit podia repetir o saltarse registros. SQLite casualmente
+    # devolvia por id, por eso antes no se notaba.
+    registros = sorted(registros, key=lambda r: r.id)
+
     return registros[skip:skip + limit] if limit is not None else registros[skip:]
 
 

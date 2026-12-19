@@ -110,7 +110,8 @@ class FacturacionRepositorio:
             query = db.query(Facturacion).filter(Facturacion.cliente_id == cliente_id)
             if periodo:
                 query = query.filter(Facturacion.periodo == periodo)
-            return query.all()
+            # Por id: informe_por_cliente toma la ULTIMA factura (facturas[-1]).
+            return query.order_by(Facturacion.id).all()
         finally:
             db.close()
 

@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from base_de_datos import SessionLocal
+from errores import ErrorDeNegocio
 from Modulos.EquiposRespaldo import EquipoRespaldo
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 
@@ -35,14 +36,14 @@ class EquiposRespaldoRepositorio:
         try:
             ya_respaldado = EquiposRespaldoRepositorio._asignacion_activa_de(db, equipo_principal_id)
             if ya_respaldado:
-                raise ValueError(
+                raise ErrorDeNegocio(
                     f"El equipo {equipo_principal_id} ya tiene una asignacion de respaldo "
                     f"activa (id {ya_respaldado.id})."
                 )
 
             respaldo_ocupado = EquiposRespaldoRepositorio._asignacion_activa_de(db, equipo_respaldo_id)
             if respaldo_ocupado:
-                raise ValueError(
+                raise ErrorDeNegocio(
                     f"El equipo {equipo_respaldo_id} ya esta participando en otra asignacion "
                     f"de respaldo activa (id {respaldo_ocupado.id})."
                 )
@@ -50,7 +51,7 @@ class EquiposRespaldoRepositorio:
             equipo_respaldo_obj = EquiposRepositorio.obtener_por_id(equipo_respaldo_id)
             estado_actual = (equipo_respaldo_obj.estado_equipo or "").strip().lower() if equipo_respaldo_obj else ""
             if equipo_respaldo_obj and estado_actual not in ("de_respaldo", "disponible"):
-                raise ValueError(
+                raise ErrorDeNegocio(
                     f"El equipo {equipo_respaldo_id} esta en estado '{equipo_respaldo_obj.estado_equipo}' "
                     "y no puede usarse como respaldo."
                 )

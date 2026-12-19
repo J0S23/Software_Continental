@@ -42,7 +42,10 @@ URL_BASE_DATOS = os.environ.get(
 CONNECT_ARGS = (
     {"check_same_thread": False} if URL_BASE_DATOS.startswith("sqlite") else {}
 )
-motor = create_engine(URL_BASE_DATOS, connect_args=CONNECT_ARGS)
+# pool_pre_ping: antes de usar una conexion guardada en el pool, verifica que
+# siga viva. Con Postgres, si el servidor se reinicia (ej. docker compose
+# restart) las conexiones viejas quedan muertas y la primera peticion fallaba.
+motor = create_engine(URL_BASE_DATOS, connect_args=CONNECT_ARGS, pool_pre_ping=True)
 SesionLocal = sessionmaker(autocommit=False, autoflush=False, bind=motor)
 Base = declarative_base()
 
