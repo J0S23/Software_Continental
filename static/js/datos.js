@@ -260,7 +260,14 @@ function editarRegistro(item) {
     renderFormulario();
     getCamposActuales().forEach((campo) => {
         const control = $(fieldId(campo.nombre));
-        if (control) control.value = valorParaControl(item[campo.nombre], campo);
+        if (!control) return;
+        const valor = valorParaControl(item[campo.nombre], campo);
+        // Registros viejos pueden tener un texto que ya no esta en la lista
+        // (ej. "Activo" con mayuscula): se agrega como opcion para no perderlo al editar.
+        if (control.tagName === "SELECT" && valor !== "" && ![...control.options].some((o) => o.value === String(valor))) {
+            control.appendChild(new Option(String(valor), String(valor)));
+        }
+        control.value = valor;
     });
     $("formModeLabel").textContent = `Editando #${item.id}`;
     $("cancelEditBtn").hidden = false;

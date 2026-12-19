@@ -135,7 +135,7 @@ function formatearValor(value, campo = null) {
     if (value === null || value === undefined || value === "") return "N/D";
     const nombre = campo?.nombre || "";
     if (typeof value === "object") return JSON.stringify(value);
-    if (/(valor|monto|total|precio|costo|saldo|ingresos|costos|ganancia|recaudado|facturado|cartera)/i.test(nombre)) {
+    if (/(valor|monto|total|precio|costo|saldo|ingresos|costos|ganancia|recaudado|facturado|cartera|descuento)/i.test(nombre)) {
         return moneda(value);
     }
     if (/(porcentaje|margen|rentabilidad)/i.test(nombre)) {
