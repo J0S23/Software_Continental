@@ -293,6 +293,10 @@ def informe_por_cliente(periodo, cliente_id):
 
     valor_mensual_contratado = facturas[-1].valor_mensual_base if facturas else None
 
+    # Import local por la misma razon que en informe_general (import circular).
+    from Servicio.resumen_cliente import resumen_financiero_cliente
+    financiero = resumen_financiero_cliente(cliente_id)
+
     return {
         "periodo": periodo,
         "cliente_id": cliente_id,
@@ -309,6 +313,13 @@ def informe_por_cliente(periodo, cliente_id):
         "costos": costos_total,
         "utilidad": utilidad,
         "margen": margen,
+        # Seccion 3.3 (acumulado a hoy, no solo del periodo).
+        "saldo_total_pendiente": financiero["saldo_total_pendiente"] if financiero else 0,
+        "facturas_vencidas": financiero["facturas_vencidas"] if financiero else 0,
+        "dias_promedio_pago": financiero["dias_promedio_pago"] if financiero else None,
+        "comportamiento_pago": financiero["comportamiento_pago"] if financiero else None,
+        "cupo_disponible": financiero["cupo_disponible"] if financiero else None,
+        "contacto_principal": financiero["contacto_principal"] if financiero else None,
     }
 
 

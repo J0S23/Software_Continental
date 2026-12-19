@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 
 from base_de_datos import SessionLocal
 from Persistencia.AlertaEstadoRepositorio import AlertaEstadoRepositorio
+from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
 from Persistencia.EquiposRepositorio import EquiposRepositorio
@@ -124,7 +125,8 @@ def _alertas_cartera(hoy):
       - compromiso de pago incumplido."""
     alertas = []
 
-    for c in cartera_por_cliente(hoy):
+    resumen = cartera_por_cliente(hoy)
+    for c in resumen:
         if not c["en_mora"]:
             continue
         if c["facturas_vencidas"] > 1:
@@ -171,6 +173,18 @@ def _alertas_cartera(hoy):
                 f"{compromiso['valor_comprometido']:,.0f} antes del {compromiso['fecha_compromiso'][:10]} "
                 f"(pago {compromiso['valor_pagado']:,.0f}).",
                 compromiso["id"],
+            ))
+
+    # Seccion 3.3: cliente con saldo pendiente mayor que su cupo de credito.
+    cupos = {c.id: c.cupo_credito for c in ClientesRepositorio.obtener_todos() if c.cupo_credito is not None}
+    for c in resumen:
+        cupo = cupos.get(c["cliente_id"])
+        if cupo is not None and c["saldo_pendiente"] > cupo:
+            alertas.append(_alerta(
+                "cliente_excede_cupo", "advertencia",
+                f"El cliente {c['cliente_id']} debe {c['saldo_pendiente']:,.0f} y su cupo de credito "
+                f"es {cupo:,.0f}.",
+                c["cliente_id"],
             ))
 
     return alertas
