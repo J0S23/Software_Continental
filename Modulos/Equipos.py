@@ -28,6 +28,28 @@ class Equipos(Base):
     contrato_id = Column(Integer, nullable=True)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 
+    # --- Paso 15 (seccion 5 del documento). Todos opcionales: los equipos que
+    # ya existen quedan con NULL. Las listas de opciones se guardan como texto.
+    # 5.1 Informacion general
+    codigo_interno = Column(String, nullable=True, index=True)
+    marca = Column(String, nullable=True)
+    funciones = Column(String, nullable=True)  # separadas por coma: impresion, copia, escaneo...
+    velocidad_ppm = Column(Integer, nullable=True)
+    tamano_papel = Column(String, nullable=True)
+    capacidad_mensual = Column(Integer, nullable=True)  # paginas recomendadas al mes
+    anio_fabricacion = Column(Integer, nullable=True)
+    fecha_ingreso = Column(DateTime, nullable=True)  # compra o ingreso al inventario
+    proveedor = Column(String, nullable=True)
+    valor_adquisicion = Column(Float, nullable=True)
+    valor_estimado_actual = Column(Float, nullable=True)
+    vida_util_meses = Column(Integer, nullable=True)
+    ubicacion_actual = Column(String, nullable=True)
+    observaciones = Column(String, nullable=True)
+    # 5.2 Informacion tecnica (contador actual, ultima lectura, mantenimientos
+    # y fallas NO se guardan: se calculan en Servicio/resumen_equipo.py)
+    unidad_imagen = Column(String, nullable=True)
+    observaciones_tecnicas = Column(String, nullable=True)
+
     @staticmethod
     def crear_tabla():
         Base.metadata.create_all(bind=engine)
