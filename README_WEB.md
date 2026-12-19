@@ -71,7 +71,57 @@ PUT /api/clientes/1
 
 ## Base de datos
 
-La aplicacion usa SQLite en `continental_app.db`. Ese archivo contiene datos reales de la app, asi que no se debe borrar como parte de una limpieza normal.
+La aplicacion funciona con SQLite (por defecto) o con PostgreSQL. El motor se elige con la variable `CONTINENTAL_DATABASE_URL` del archivo `.env`; no hay que tocar codigo.
+
+- **SQLite (por defecto):** si la variable esta vacia, se usa el archivo `continental_app.db`. Ese archivo contiene datos de la app, asi que no se debe borrar como parte de una limpieza normal.
+- **PostgreSQL:** es el motor previsto para cuando el sistema deje de correr solo en una maquina local.
+
+### Usar PostgreSQL
+
+1. Levantar un servidor Postgres. La forma mas simple en desarrollo es Docker (ver `docker-compose.yml`, que pide la clave por la variable `POSTGRES_PASSWORD`):
+
+```bash
+docker compose up -d
+```
+
+2. Instalar dependencias (incluye el driver `psycopg`):
+
+```bash
+pip install -r requirements.txt
+```
+
+3. En `.env`, apuntar la aplicacion al servidor (formato en `.env.example`; la clave sin espacios ni comillas):
+
+```text
+CONTINENTAL_DATABASE_URL=postgresql+psycopg://continental:TU_CLAVE@localhost:5432/continental
+```
+
+4. Con la base de Postgres recien creada y vacia, crear las tablas y marcarla al dia en Alembic con un solo comando (si la base no tiene ninguna tabla, Alembic las crea desde los modelos y la deja en la ultima migracion):
+
+```bash
+alembic upgrade head
+```
+
+Alternativa equivalente: arrancar la app una vez (`uvicorn app:app`, que crea las tablas) y luego `alembic stamp head`. Si la base ya tiene tablas, `alembic upgrade head` aplica solo las migraciones pendientes.
+
+5. Crear el usuario administrador: `python crear_admin_inicial.py`.
+
+### Pruebas con PostgreSQL
+
+Por defecto `pytest` usa SQLite temporal. Para correrlas sobre Postgres, crear una base aparte cuyo nombre contenga `test` (las pruebas borran todas sus tablas) y definir:
+
+```bash
+TEST_DATABASE_URL=postgresql+psycopg://continental:TU_CLAVE@localhost:5432/continental_test pytest
+```
+
+En PowerShell: `$env:TEST_DATABASE_URL="..."; pytest`.
+
+### Al desplegar
+
+- Solo el servidor de la aplicacion debe poder llegar a Postgres; los usuarios entran por la aplicacion, no a la base.
+- `CONTINENTAL_SECRET_KEY` debe ser la misma en todas las instancias de la app.
+- La carpeta `adjuntos/` vive en disco: necesita almacenamiento persistente.
+- Respaldos: `docker exec continental-pg pg_dump -U continental continental > respaldo.sql`.
 
 ## Migraciones
 

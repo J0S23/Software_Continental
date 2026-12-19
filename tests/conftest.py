@@ -5,7 +5,11 @@ import os
 # configuracion.py exige CONTINENTAL_SECRET_KEY o lanza RuntimeError. Como
 # load_dotenv() no sobreescribe variables ya definidas, esto tambien gana
 # sobre cualquier .env real que exista en la maquina.
-os.environ["CONTINENTAL_DATABASE_URL"] = "sqlite:///./test_continental.db"
+# Si defines TEST_DATABASE_URL (por ejemplo una base Postgres de pruebas), las
+# pruebas corren en esa base. Si no, siguen usando SQLite como siempre.
+URL_PRUEBAS = os.environ.get("TEST_DATABASE_URL", "sqlite:///./test_continental.db")
+os.environ["CONTINENTAL_DATABASE_URL"] = URL_PRUEBAS
+ES_SQLITE = URL_PRUEBAS.startswith("sqlite")
 os.environ["CONTINENTAL_SECRET_KEY"] = "clave-de-pruebas-no-usar-en-produccion"
 
 from pathlib import Path
@@ -15,7 +19,7 @@ from fastapi.testclient import TestClient
 from passlib.context import CryptContext
 
 from app import app
-from base_de_datos import crear_tablas, motor
+from base_de_datos import Base, crear_tablas, motor
 from Modulos.enums import EstadoAprobacion, RolUsuario
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 
@@ -31,15 +35,26 @@ def preparar_base_datos():
     # queda un test_continental.db con el esquema VIEJO. crear_tablas() no
     # agrega columnas a tablas que ya existen, asi que hay que empezar limpio.
     motor.dispose()
-    if RUTA_BD_PRUEBA.exists():
-        RUTA_BD_PRUEBA.unlink()
+    if ES_SQLITE:
+        # SQLite: la base es un archivo, se borra el archivo.
+        if RUTA_BD_PRUEBA.exists():
+            RUTA_BD_PRUEBA.unlink()
+    else:
+        # Postgres: no hay archivo, se borran las tablas de los modelos.
+        # Freno de seguridad: drop_all borra TODO, asi que la base debe ser de
+        # pruebas (nombre con "test") y nunca la de desarrollo.
+        assert "test" in (motor.url.database or ""), (
+            "TEST_DATABASE_URL debe apuntar a una base de pruebas "
+            "(el nombre debe contener 'test')"
+        )
+        Base.metadata.drop_all(motor)
     crear_tablas()
     yield
     # Sin dispose() el engine deja el archivo sqlite abierto y unlink() falla
     # en Windows con PermissionError (el archivo "esta siendo usado por otro
     # proceso").
     motor.dispose()
-    if RUTA_BD_PRUEBA.exists():
+    if ES_SQLITE and RUTA_BD_PRUEBA.exists():
         RUTA_BD_PRUEBA.unlink()
 
 

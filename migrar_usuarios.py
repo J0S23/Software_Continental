@@ -10,6 +10,12 @@ import sqlite3
 
 from base_de_datos import URL_BASE_DATOS
 
+if not URL_BASE_DATOS.startswith("sqlite"):
+    raise SystemExit(
+        "migrar_usuarios.py solo sirve para bases SQLite antiguas. "
+        "Con PostgreSQL el esquema se maneja con Alembic (ver README_WEB.md)."
+    )
+
 RUTA_BASE_DATOS = URL_BASE_DATOS.replace("sqlite:///", "")
 
 

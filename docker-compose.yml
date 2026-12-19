@@ -1,0 +1,21 @@
+# PostgreSQL para desarrollo local.
+# Uso:  define POSTGRES_PASSWORD en tu entorno (o en un .env junto a este archivo) y corre:
+#         docker compose up -d
+# Los datos quedan en el volumen "continental_pgdata". La clave solo se aplica la primera
+# vez que se crea el volumen; para cambiarla despues usa ALTER ROLE.
+services:
+  postgres:
+    image: postgres:16
+    container_name: continental-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: continental
+      POSTGRES_DB: continental
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - continental_pgdata:/var/lib/postgresql/data
+
+volumes:
+  continental_pgdata:

@@ -1,9 +1,10 @@
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+from sqlalchemy import inspect, pool
 
 from alembic import context
+from alembic.script import ScriptDirectory
 
 from base_de_datos import Base, URL_BASE_DATOS
 
@@ -93,6 +94,22 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        # Base completamente vacia (sin ninguna tabla, ni siquiera alembic_version):
+        # las migraciones de este repo parten de un esquema que ya existia, asi que
+        # no pueden construir la base desde cero. En ese caso se crean las tablas
+        # desde los modelos (igual que crear_tablas() al arrancar la app) y se marca
+        # la base como al dia (equivale a `alembic stamp head`). Con una base que ya
+        # tiene tablas, todo sigue igual: se aplican las migraciones pendientes.
+        if not inspect(connection).get_table_names():
+            Base.metadata.create_all(connection)
+            connection.commit()
+            context.configure(connection=connection, target_metadata=target_metadata)
+            cabeza = ScriptDirectory.from_config(config).get_current_head()
+            with context.begin_transaction():
+                context.get_context().stamp(ScriptDirectory.from_config(config), cabeza)
+            print(f"Base vacia: tablas creadas desde los modelos y marcada en {cabeza}.")
+            return
+
         context.configure(
             connection=connection, target_metadata=target_metadata
         )
