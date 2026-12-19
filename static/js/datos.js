@@ -201,6 +201,7 @@ function renderTabla() {
             actionButton("Adjuntos", () => abrirAdjuntos(item)),
         ];
         if (puedeEscribirTipo) botones.unshift(actionButton("Editar", () => editarRegistro(item)));
+        if (state.tipoActual === "lecturas") botones.unshift(...botonesLectura(item, rol));
         if (puedeBorrar) botones.push(actionButton("Eliminar", () => eliminarRegistro(item.id), "danger"));
 
         const menu = document.createElement("div");
@@ -224,6 +225,87 @@ function renderTabla() {
     });
 }
 
+// ---------------------------------------------------------------------
+// Lecturas (paso 16): ver cálculo, validar y observar.
+// ---------------------------------------------------------------------
+
+function botonesLectura(item, rol) {
+    const botones = [actionButton("Ver cálculo", () => abrirCalculoLectura(item))];
+    if (!puedeValidarLecturas(rol)) return botones;
+    const estado = (item.estado_lectura || "").toLowerCase();
+    if (estado === "registrada" || estado === "observada") {
+        botones.push(actionButton("Validar", () => validarLectura(item)));
+    }
+    if (estado === "registrada" || estado === "validada") {
+        botones.push(actionButton("Observar", () => observarLectura(item)));
+    }
+    return botones;
+}
+
+async function validarLectura(item) {
+    try {
+        const data = await apiJson(`/api/lecturas/${item.id}/validar`, { method: "POST" });
+        mostrarToast(data.message || "Lectura validada", "success");
+        await obtenerDatos();
+    } catch (error) {
+        mostrarToast(error.message, "error");
+    }
+}
+
+async function observarLectura(item) {
+    const motivo = prompt(`¿Qué hay que corregir en la lectura #${item.id}?`);
+    if (motivo === null) return;
+    try {
+        const data = await apiJson(`/api/lecturas/${item.id}/observar`, {
+            method: "POST",
+            body: JSON.stringify({ motivo }),
+        });
+        mostrarToast(data.message || "Lectura observada", "success");
+        await obtenerDatos();
+    } catch (error) {
+        mostrarToast(error.message, "error");
+    }
+}
+
+// Reusa el diálogo de historial para mostrar el cálculo de la lectura.
+async function abrirCalculoLectura(item) {
+    $("historyTitle").textContent = `Cálculo lectura #${item.id}`;
+    $("historyContext").textContent = `Equipo ${item.equipo_id} · periodo ${item.periodo || "N/D"}`;
+    const list = $("historyList");
+    list.replaceChildren();
+    mostrarDialog("historyDialog");
+
+    try {
+        const data = await apiJson(`/api/lecturas-detalle/${item.id}`);
+        const lectura = data.lectura;
+        const fila = (titulo, detalle) => {
+            const row = document.createElement("article");
+            row.className = "history-row";
+            const title = document.createElement("strong");
+            title.textContent = titulo;
+            const values = document.createElement("p");
+            values.textContent = detalle;
+            row.append(title, values);
+            list.appendChild(row);
+        };
+        fila("Estado", `${labelize(lectura.estado_lectura)}${lectura.motivo_observacion ? ` · ${lectura.motivo_observacion}` : ""}`);
+        [["bn", "B/N"], ["color", "Color"], ["escaner", "Escáner"]].forEach(([clave, etiqueta]) => {
+            const c = data.contadores[clave];
+            if (clave === "escaner" && c.actual === null) {
+                fila(etiqueta, "Sin contador de escáner");
+                return;
+            }
+            fila(etiqueta, `Anterior ${c.anterior ?? "N/D"} → actual ${c.actual ?? "N/D"} · consumo ${c.consumo ?? "N/D"}`);
+        });
+        fila("Contador anterior tomado de", labelize(data.origen_contador_anterior));
+        fila("Responsable", lectura.responsable_lectura || "N/D");
+        if (data.inconsistencias.length) fila("Inconsistencias", data.inconsistencias.join(" "));
+        if (lectura.factura_id) fila("Factura", `#${lectura.factura_id}`);
+    } catch (error) {
+        mostrarToast(error.message, "error");
+    }
+}
+
 function registrosFiltrados() {
     const query = normalizarTexto($("recordSearch").value);
     if (!query) return state.registros;
@@ -234,7 +316,7 @@ function obtenerColumnasTabla() {
     const campos = getCamposActuales();
     const prioridad = [
         "nombre", "numero_contrato", "numero_serie", "cliente_id", "contrato_id", "equipo_id",
-        "periodo", "estado_cliente", "estado_contrato", "estado_equipo", "estado_factura", "estado",
+        "periodo", "estado_cliente", "estado_contrato", "estado_equipo", "estado_factura", "estado_lectura", "estado",
         "monto", "total_facturado", "valor_total",
     ];
 
@@ -458,8 +540,12 @@ function renderFacturaPreview(calculo) {
     container.replaceChildren();
 
     const tieneAdvertencias = Boolean(calculo.equipos_sin_lectura?.length || calculo.inconsistencias?.length);
-    $("generarFacturaBtn").disabled = false;
-    $("facturaConfirmHint").textContent = tieneAdvertencias
+    // Lecturas sin validar bloquean siempre: "Forzar" no las salta.
+    const sinValidar = calculo.lecturas_sin_validar || [];
+    $("generarFacturaBtn").disabled = sinValidar.length > 0;
+    $("facturaConfirmHint").textContent = sinValidar.length
+        ? "Hay lecturas sin validar: valídalas en Lecturas antes de generar."
+        : tieneAdvertencias
         ? "Hay advertencias: revisa el detalle antes de confirmar."
         : "Cálculo listo. Revisa los datos y confirma para generar la factura.";
     $("forzarFacturaField")?.classList.toggle("is-attention", tieneAdvertencias);
@@ -472,6 +558,9 @@ function renderFacturaPreview(calculo) {
         ["Adicionales B/N", calculo.paginas_adicionales_bn],
         ["Consumo color", calculo.consumo_color],
         ["Adicionales color", calculo.paginas_adicionales_color],
+        ["Consumo escáner", calculo.consumo_escaner],
+        ["Escaneos adicionales", calculo.escaneos_adicionales],
+        ["Valor escaneos", moneda(calculo.valor_adicional_escaneo)],
         ["Subtotal", moneda(calculo.subtotal)],
         [calculo.incluye_iva ? `IVA ${calculo.porcentaje_iva}% (incluido)` : `IVA ${calculo.porcentaje_iva}%`, moneda(calculo.valor_iva)],
         ["Total", moneda(calculo.total_facturado)],
@@ -487,6 +576,17 @@ function renderFacturaPreview(calculo) {
             "Marca 'Forzar generación' para continuar de todas formas.",
         ].filter(Boolean).join(" | ");
         container.appendChild(warning);
+    }
+
+    const notas = [
+        ...sinValidar.map((l) => `Lectura #${l.lectura_id} (equipo ${l.equipo_id}) está ${l.estado}: falta validarla.`),
+        ...(calculo.avisos || []),
+    ];
+    if (notas.length) {
+        const nota = document.createElement("div");
+        nota.className = "inline-note";
+        nota.textContent = notas.join(" | ");
+        container.appendChild(nota);
     }
 }
 
