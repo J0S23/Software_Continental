@@ -1,15 +1,36 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from base_de_datos import SessionLocal
 from errores import ErrorDeNegocio
+from Modulos.Equipos import Equipos
 from Modulos.EquiposRespaldo import EquipoRespaldo
 from Persistencia.EquiposRepositorio import EquiposRepositorio
+from Servicio import costos_estandar
+from Servicio.costos_automaticos import ORIGEN_RESPALDO, borrar, sincronizar_respaldo
+
+DIAS_MES = 30
 
 
 class EquiposRespaldoRepositorio:
     """Asignaciones temporales de equipo de respaldo mientras el principal
     esta en reparacion. agregar()/finalizar() sincronizan el estado de ambos
-    equipos en EquiposRepositorio (mismo patron que ContratoEquipoRepositorio)."""
+    equipos en EquiposRepositorio (mismo patron que ContratoEquipoRepositorio).
+
+    Paso 20: si no se digita el costo, se estima con la depreciacion mensual
+    del equipo de respaldo (la suya o el estandar de la seccion 11.3)
+    prorrateada por los dias de uso, y el costo queda en Costos."""
+
+    @staticmethod
+    def _estimar_costo(db, asignacion):
+        """Depreciacion mensual del equipo de respaldo x dias de uso / 30. Los
+        dias van de la instalacion al retiro real; si no hay, al estimado; si
+        tampoco, se toma un mes."""
+        equipo = db.query(Equipos).filter(Equipos.id == asignacion.equipo_respaldo_id).first()
+        mensual = costos_estandar.depreciacion_mensual(equipo, costos_estandar.valores(db))
+        inicio = asignacion.fecha_instalacion or datetime.utcnow()
+        fin = asignacion.fecha_real_retiro or asignacion.fecha_estimada_retiro or (inicio + timedelta(days=DIAS_MES))
+        dias = max((fin - inicio).days, 1)
+        return round(mensual * dias / DIAS_MES, 2)
 
     @staticmethod
     def _asignacion_activa_de(db, equipo_id):
@@ -30,8 +51,10 @@ class EquiposRespaldoRepositorio:
     def agregar(
         cliente_id, equipo_principal_id, equipo_respaldo_id, motivo, tecnico_responsable,
         contrato_id=None, contador_inicial_respaldo=None, fecha_estimada_retiro=None,
-        costo_asociado=0, observaciones="", actualizar_estado_equipo=True, sesion=None,
+        costo_asociado=None, observaciones="", actualizar_estado_equipo=True, sesion=None,
     ):
+        if (costo_asociado or 0) < 0:
+            raise ErrorDeNegocio("El costo asociado no puede ser negativo.")
         db = sesion if sesion is not None else SessionLocal()
         try:
             ya_respaldado = EquiposRespaldoRepositorio._asignacion_activa_de(db, equipo_principal_id)
@@ -61,15 +84,23 @@ class EquiposRespaldoRepositorio:
                 equipo_principal_id=equipo_principal_id, equipo_respaldo_id=equipo_respaldo_id,
                 motivo=motivo, tecnico_responsable=tecnico_responsable,
                 contador_inicial_respaldo=contador_inicial_respaldo,
-                fecha_estimada_retiro=fecha_estimada_retiro, costo_asociado=costo_asociado,
+                fecha_estimada_retiro=fecha_estimada_retiro, costo_asociado=costo_asociado or 0,
+                costo_estimado=costo_asociado is None,
                 observaciones=observaciones, estado_asignacion="activo",
+                fecha_instalacion=datetime.utcnow(),
             )
             db.add(nueva_asignacion)
+            db.flush()
+            if nueva_asignacion.costo_estimado:
+                nueva_asignacion.costo_asociado = EquiposRespaldoRepositorio._estimar_costo(db, nueva_asignacion)
+            sincronizar_respaldo(db, nueva_asignacion)
             if sesion is None:
                 db.commit()
                 db.refresh(nueva_asignacion)
-            else:
-                db.flush()
+        except Exception:
+            if sesion is None:
+                db.rollback()
+            raise
         finally:
             if sesion is None:
                 db.close()
@@ -95,6 +126,9 @@ class EquiposRespaldoRepositorio:
             asignacion.fecha_real_retiro = datetime.utcnow()
             if contador_final_respaldo is not None:
                 asignacion.contador_final_respaldo = contador_final_respaldo
+            if asignacion.costo_estimado:
+                asignacion.costo_asociado = EquiposRespaldoRepositorio._estimar_costo(db, asignacion)
+            sincronizar_respaldo(db, asignacion)
 
             db.commit()
             db.refresh(asignacion)
@@ -145,13 +179,19 @@ class EquiposRespaldoRepositorio:
             asignacion = db.query(EquipoRespaldo).filter(EquipoRespaldo.id == asignacion_id).first()
             if not asignacion:
                 return None
+            if (campos.get("costo_asociado") or 0) < 0:
+                raise ErrorDeNegocio("El costo asociado no puede ser negativo.")
+            if "costo_asociado" in campos and campos["costo_asociado"] != asignacion.costo_asociado:
+                asignacion.costo_estimado = False  # lo digitaron: ya no se recalcula
             for nombre_campo, valor in campos.items():
                 setattr(asignacion, nombre_campo, valor)
+            db.flush()
+            if asignacion.costo_estimado:
+                asignacion.costo_asociado = EquiposRespaldoRepositorio._estimar_costo(db, asignacion)
+            sincronizar_respaldo(db, asignacion)
             if sesion is None:
                 db.commit()
                 db.refresh(asignacion)
-            else:
-                db.flush()
             return asignacion
         finally:
             if sesion is None:
@@ -163,6 +203,7 @@ class EquiposRespaldoRepositorio:
         try:
             asignacion = db.query(EquipoRespaldo).filter(EquipoRespaldo.id == asignacion_id).first()
             if asignacion:
+                borrar(db, ORIGEN_RESPALDO, asignacion.id)
                 db.delete(asignacion)
                 if sesion is None:
                     db.commit()

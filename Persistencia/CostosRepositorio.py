@@ -1,5 +1,6 @@
 from base_de_datos import SessionLocal
 from Modulos.Costos import Costos
+from errores import ErrorDeNegocio
 from Modulos.enums import TipoCosto
 
 
@@ -7,21 +8,23 @@ class CostosRepositorio:
     """CRUD de costos asociados a clientes/contratos/equipos, usado para
     calcular rentabilidad (Servicio/RentabilidadAutomatica.py) e informes."""
 
-    # Costos automaticos sugeridos (seccion 11.3): valores estandar de
-    # referencia para agilizar el registro de un costo nuevo. Hoy son
-    # placeholders en 0; se ajustan cuando se definan los valores reales.
-    COSTOS_SUGERIDOS = {
-        "visita_tecnica": 0,
-        "desplazamiento_local": 0,
-        "desplazamiento_fuera_ciudad": 0,
-        "depreciacion_mensual_equipo": 0,
-        "costo_por_pagina": 0,
-        "toner_por_referencia": 0,
-    }
-
+    # Los costos estandar de la seccion 11.3 viven en la tabla costos_estandar
+    # (paso 20): ver Persistencia/CostosEstandarRepositorio.py y
+    # Servicio/costos_estandar.py.
     @staticmethod
     def obtener_costos_sugeridos():
-        return CostosRepositorio.COSTOS_SUGERIDOS
+        from Servicio.costos_estandar import valores
+        return valores()
+
+    @staticmethod
+    def _bloquear_automatico(costo):
+        """Los costos generados desde una entrega, un correctivo o un respaldo
+        se corrigen en su registro de origen, no aqui (si no, al volver a
+        guardar el origen se pisaria el cambio o quedaria duplicado)."""
+        if costo is not None and costo.origen:
+            raise ErrorDeNegocio(
+                f"Este costo se genera solo desde {costo.generado_desde}: corrigelo alli."
+            )
 
     @staticmethod
     def agregar(
@@ -150,6 +153,7 @@ class CostosRepositorio:
             costo = db.query(Costos).filter(Costos.id == costo_id).first()
             if not costo:
                 return None
+            CostosRepositorio._bloquear_automatico(costo)
             for nombre_campo, valor in campos.items():
                 setattr(costo, nombre_campo, valor)
             if sesion is None:
@@ -168,6 +172,7 @@ class CostosRepositorio:
         try:
             costo = db.query(Costos).filter(Costos.id == costo_id).first()
             if costo:
+                CostosRepositorio._bloquear_automatico(costo)
                 db.delete(costo)
                 if sesion is None:
                     db.commit()
