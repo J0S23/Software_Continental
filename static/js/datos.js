@@ -202,6 +202,7 @@ function renderTabla() {
         ];
         if (puedeEscribirTipo) botones.unshift(actionButton("Editar", () => editarRegistro(item)));
         if (state.tipoActual === "lecturas") botones.unshift(...botonesLectura(item, rol));
+        if (state.tipoActual === "actas") botones.unshift(anchor("PDF", `/api/actas/${item.id}/pdf`));
         if (puedeBorrar) botones.push(actionButton("Eliminar", () => eliminarRegistro(item.id), "danger"));
 
         const menu = document.createElement("div");
