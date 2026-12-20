@@ -34,7 +34,7 @@ from configuracion import MARGEN_MINIMO
 from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
-from Modulos.enums import TipoCosto
+from Modulos.enums import EstadoFactura, TipoCosto
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
@@ -101,7 +101,10 @@ def informe_general(periodo, empresa=None):
     clientes = ClientesRepositorio.obtener_todos()
     equipos = EquiposRepositorio.obtener_todos()
     facturas_periodo = FacturacionRepositorio.obtener_por_periodo(periodo)
-    facturas = [f for f in facturas_periodo if factura_es_de(f, empresa)]
+    # Las facturas anuladas no cuentan como facturado ni como ingreso (paso 21;
+    # rentabilidad y cartera ya las dejaban por fuera).
+    facturas = [f for f in facturas_periodo
+                if factura_es_de(f, empresa) and f.estado_factura != EstadoFactura.ANULADA]
     ids_contratos = ids_contratos_de_empresa(contratos_todos, facturas_periodo, empresa)
     contratos = [c for c in contratos_todos if c.id in ids_contratos]
     costos = [c for c in CostosRepositorio.obtener_por_periodo(periodo)
