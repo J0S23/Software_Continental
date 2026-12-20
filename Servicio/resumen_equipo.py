@@ -3,7 +3,6 @@
 # mantenimientos, fallas, repuestos) y documentos asociados (5.3).
 # Lo calculado sale de lecturas, preventivos y correctivos; no se guarda.
 from Modulos.Equipos import Equipos
-from Modulos.enums import TipoMantenimiento
 from Persistencia.AdjuntosRepositorio import AdjuntosRepositorio
 from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
@@ -11,7 +10,7 @@ from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
-from Persistencia.ServicioRepositorio import ServicioRepositorio
+from Persistencia.CorrectivosRepositorio import CorrectivosRepositorio
 from Servicio.Alertas import UMBRAL_FALLAS_RECURRENTES
 from Servicio.FacturacionAutomatica import _periodo_de_lectura
 from Servicio.reglas_equipos import depreciacion_mensual, meses_de_uso
@@ -57,8 +56,7 @@ def informacion_tecnica(equipo):
     pendientes = sorted((p for p in preventivos if not p.fecha_realizada), key=lambda p: p.fecha_programada)
 
     correctivos = sorted(
-        (s for s in ServicioRepositorio.obtener_todos()
-         if s.equipo_id == equipo.id and s.mantenimiento == TipoMantenimiento.CORRECTIVO),
+        CorrectivosRepositorio.obtener_por_equipo(equipo.id),
         key=lambda s: s.fecha_solicitud or s.fecha_creacion,
     )
     ultimo_correctivo = correctivos[-1] if correctivos else None
