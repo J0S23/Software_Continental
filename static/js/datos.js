@@ -84,7 +84,7 @@ function crearControl(campo) {
     } else {
         control = document.createElement("input");
         control.className = "input";
-        control.type = tipo === "number" || tipo === "date" ? tipo : "text";
+        control.type = tipo === "number" || tipo === "date" ? tipo : tipo === "datetime" ? "datetime-local" : "text";
         if (tipo === "number") {
             control.step = "any";
             control.inputMode = "decimal";

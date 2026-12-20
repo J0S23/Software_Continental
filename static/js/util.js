@@ -107,6 +107,13 @@ function fechaCorta(value) {
     return new Intl.DateTimeFormat("es-CO", { dateStyle: "medium" }).format(date);
 }
 
+function fechaHoraCorta(value) {
+    if (!value) return "N/D";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value).slice(0, 16).replace("T", " ");
+    return new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
 function fechaToIso(fecha) {
     return new Date(`${fecha}T00:00:00`).toISOString();
 }
@@ -141,6 +148,7 @@ function formatearValor(value, campo = null) {
     if (/(porcentaje|margen|rentabilidad)/i.test(nombre)) {
         return porcentaje(value);
     }
+    if (campo?.tipo === "datetime") return fechaHoraCorta(value);
     if (/(fecha)/i.test(nombre) || /^\d{4}-\d{2}-\d{2}T/.test(String(value))) {
         return fechaCorta(value);
     }
@@ -151,6 +159,7 @@ function formatearValor(value, campo = null) {
 function valorParaControl(value, campo) {
     if (value === null || value === undefined) return "";
     if ((campo.tipo || "") === "date") return String(value).slice(0, 10);
+    if ((campo.tipo || "") === "datetime") return String(value).slice(0, 16);
     if ((campo.tipo || "") === "boolean") return value === true ? "Si" : value === false ? "No" : value;
     return value;
 }

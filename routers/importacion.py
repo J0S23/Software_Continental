@@ -22,7 +22,7 @@ from openpyxl.styles import Font, PatternFill
 from catalogo_modelos import obtener_configuracion_tipo
 from Modulos.Permisos import verificar_permiso_escritura
 from routers.auth import get_current_user
-from servicios_datos import crear_registro, obtener_campos, obtener_enumeraciones, obtener_modelo
+from servicios_datos import crear_registro, obtener_campos, obtener_enumeraciones, obtener_modelo, parsear_fecha_hora
 
 router = APIRouter()
 
@@ -66,6 +66,12 @@ def _valor_desde_excel(configuracion_campo, valor):
         return None
 
     tipo_campo = configuracion_campo.get("tipo")
+
+    if tipo_campo == "datetime" and isinstance(valor, datetime):
+        return valor.strftime("%Y-%m-%dT%H:%M")
+
+    if tipo_campo == "datetime" and isinstance(valor, date):
+        return valor.strftime("%Y-%m-%d")
 
     if tipo_campo == "date" and isinstance(valor, (datetime, date)):
         return valor.strftime("%Y-%m-%d")
@@ -133,6 +139,14 @@ def _normalizar_fila_importacion(configuracion, datos):
                 valor = datetime.strptime(valor, "%Y-%m-%d")
             except (TypeError, ValueError) as exc:
                 raise ValueError(f"El campo '{nombre_campo}' debe tener formato de fecha YYYY-MM-DD") from exc
+
+        if tipo_campo == "datetime":
+            try:
+                valor = parsear_fecha_hora(valor)
+            except ValueError as exc:
+                raise ValueError(
+                    f"El campo '{nombre_campo}' debe tener formato de fecha y hora YYYY-MM-DD HH:MM"
+                ) from exc
 
         valores[nombre_campo] = valor
 

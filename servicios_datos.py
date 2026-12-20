@@ -24,6 +24,21 @@ def obtener_modelo(configuracion):
     return configuracion.get("modelo") or configuracion.get("model")
 
 
+FORMATOS_FECHA_HORA = ("%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d")
+
+
+def parsear_fecha_hora(valor):
+    # Campos tipo "datetime" (paso 17): fecha y hora, como la manda el control
+    # datetime-local del navegador. Una fecha sola se toma a las 00:00.
+    texto = str(valor).strip()
+    for formato in FORMATOS_FECHA_HORA:
+        try:
+            return datetime.strptime(texto, formato)
+        except ValueError:
+            continue
+    raise ValueError(f"Fecha y hora invalida: '{valor}'")
+
+
 def normalizar_payload(configuracion, datos):
     # Recorre SOLO los campos definidos en el catalogo para ese tipo (ignora
     # cualquier clave extra que venga en `datos`), valida obligatoriedad y
@@ -79,6 +94,15 @@ def normalizar_payload(configuracion, datos):
                 raise HTTPException(
                     status_code=400,
                     detail=f"El campo '{nombre_campo}' debe tener formato de fecha YYYY-MM-DD",
+                ) from exc
+
+        if configuracion_campo.get("tipo") == "datetime":
+            try:
+                valor = parsear_fecha_hora(valor)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"El campo '{nombre_campo}' debe tener formato de fecha y hora YYYY-MM-DD HH:MM",
                 ) from exc
 
         valores[nombre_campo] = valor
