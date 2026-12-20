@@ -468,6 +468,36 @@
 
                     <section class="panel">
                         <div class="panel__head">
+                            <div><p class="eyebrow">Comparativo</p><h2>Mes a mes y acumulado del año</h2></div>
+                            <div class="section-actions">
+                                <a class="link-btn" id="comparativoPdfLink" href="#">PDF</a>
+                                <a class="link-btn" id="comparativoExcelLink" href="#">Excel</a>
+                            </div>
+                        </div>
+                        <div class="table-wrap is-compact">
+                            <table>
+                                <thead id="comparativoHead"></thead>
+                                <tbody id="comparativoBody"></tbody>
+                            </table>
+                        </div>
+                        <p class="muted" id="comparativoNota"></p>
+                    </section>
+
+                    <section class="panel">
+                        <div class="panel__head">
+                            <div><p class="eyebrow">Rankings</p><h2>Clientes y equipos</h2></div>
+                            <div class="section-actions">
+                                <select class="select" id="rankingAlcance" title="Periodo de los rankings">
+                                    <option value="mes">Del mes</option>
+                                    <option value="anio">Acumulado del año</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-2-even" id="rankingsGrid"></div>
+                    </section>
+
+                    <section class="panel">
+                        <div class="panel__head">
                             <div><p class="eyebrow">Sistema</p><h2>Recomendaciones</h2></div>
                         </div>
                         <div class="stack" id="informeRecomendaciones"></div>

@@ -7,6 +7,9 @@
 async function cargarInformes() {
     const periodo = periodoActual();
     actualizarLinksInformes(periodo);
+    // Paso 21: aparte y sin esperar, para que un error en las graficas no los deje vacios.
+    cargarComparativo(periodo).catch((error) => mostrarToast(error.message, "error"));
+    cargarRankings().catch((error) => mostrarToast(error.message, "error"));
 
     const [generalResult, anteriorResult, financieraResult, carteraResult, tecnicoResult] = await Promise.allSettled([
         apiJson(`/api/informes/${periodo}${filtroEmpresa()}`),
@@ -33,6 +36,140 @@ async function cargarInformes() {
     [generalResult, carteraResult, tecnicoResult].forEach((result) => {
         if (result.status === "rejected") mostrarToast(result.reason.message, "error");
     });
+}
+
+// ===== Paso 21: comparativo mes a mes y rankings (seccion 17) =====
+
+function valorIndicador(valor, unidad) {
+    if (valor === null || valor === undefined) return "N/D";
+    if (unidad === "dinero") return moneda(valor);
+    if (unidad === "porcentaje") return porcentaje(valor);
+    return entero(valor);
+}
+
+function celdaVariacion(valor, en, masEsMejor) {
+    const td = document.createElement("td");
+    td.style.whiteSpace = "nowrap";
+    if (valor === null || valor === undefined) {
+        td.textContent = "N/D";
+        return td;
+    }
+    const signo = valor > 0 ? "▲" : valor < 0 ? "▼" : "";
+    td.textContent = `${signo} ${Math.abs(valor).toFixed(1)}${en === "puntos" ? " pts" : "%"}`.trim();
+    if (valor !== 0) td.className = (valor > 0) === masEsMejor ? "delta--good" : "delta--bad";
+    return td;
+}
+
+async function cargarComparativo(periodo) {
+    const data = await apiJson(`/api/informes/${periodo}/comparativo${filtroEmpresa()}`);
+    renderComparativo(data.comparativo);
+}
+
+function renderComparativo(comp) {
+    const head = $("comparativoHead");
+    const body = $("comparativoBody");
+    if (!head || !body) return;
+    head.replaceChildren();
+    body.replaceChildren();
+
+    const tr = document.createElement("tr");
+    ["Indicador", comp.periodo, comp.periodo_anterior, "Variación", `Acumulado ${comp.anio}`, "Variación acumulada"]
+        .forEach((titulo) => {
+            const th = document.createElement("th");
+            th.textContent = titulo;
+            tr.appendChild(th);
+        });
+    head.appendChild(tr);
+
+    comp.indicadores.forEach((i) => {
+        const row = document.createElement("tr");
+        [i.etiqueta, valorIndicador(i.actual, i.unidad), valorIndicador(i.mes_anterior, i.unidad)].forEach((texto) => {
+            const td = document.createElement("td");
+            td.textContent = texto;
+            row.appendChild(td);
+        });
+        row.appendChild(celdaVariacion(i.variacion_mes, i.variacion_en, i.mas_es_mejor));
+        const acumulado = document.createElement("td");
+        acumulado.textContent = i.acumulado_anio === null ? "—" : valorIndicador(i.acumulado_anio, i.unidad);
+        row.appendChild(acumulado);
+        row.appendChild(celdaVariacion(i.variacion_acumulada, i.variacion_en, i.mas_es_mejor));
+        body.appendChild(row);
+    });
+
+    if ($("comparativoNota")) {
+        $("comparativoNota").textContent = `La variación acumulada compara enero–${comp.periodo} contra el mismo tramo de ${comp.anio - 1}. `
+            + "Cartera, contratos y equipos son saldos al cierre: se comparan contra el cierre del año anterior. El margen varía en puntos.";
+    }
+}
+
+async function cargarRankings() {
+    const periodo = periodoActual();
+    const alcance = $("rankingAlcance")?.value || "mes";
+    const empresa = filtroEmpresa("&");
+    actualizarLinksComparativo(periodo, alcance);
+    const data = await apiJson(`/api/informes/${periodo}/rankings?alcance=${alcance}${empresa}`);
+    renderRankings(data.rankings);
+}
+
+function actualizarLinksComparativo(periodo, alcance) {
+    const query = `?alcance=${alcance}${filtroEmpresa("&")}`;
+    if ($("comparativoPdfLink")) $("comparativoPdfLink").href = `/api/informes/${periodo}/comparativo/pdf${query}`;
+    if ($("comparativoExcelLink")) $("comparativoExcelLink").href = `/api/informes/${periodo}/comparativo/excel${query}`;
+}
+
+function tablaRanking(titulo, filas, columnas) {
+    const box = document.createElement("div");
+    box.className = "stack";
+    const h3 = document.createElement("h3");
+    h3.textContent = titulo;
+    h3.style.fontSize = "0.98rem";
+    box.appendChild(h3);
+    if (!filas.length) {
+        empty(box, "Sin datos en el periodo.");
+        return box;
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap is-compact";
+    const table = document.createElement("table");
+    const thead = document.createElement("thead");
+    const trHead = document.createElement("tr");
+    columnas.forEach(([etiqueta]) => {
+        const th = document.createElement("th");
+        th.textContent = etiqueta;
+        trHead.appendChild(th);
+    });
+    thead.appendChild(trHead);
+    const tbody = document.createElement("tbody");
+    filas.forEach((fila) => {
+        const tr = document.createElement("tr");
+        columnas.forEach(([, valor]) => {
+            const td = document.createElement("td");
+            td.textContent = valor(fila);
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
+    table.append(thead, tbody);
+    wrap.appendChild(table);
+    box.appendChild(wrap);
+    return box;
+}
+
+function renderRankings(r) {
+    const grid = $("rankingsGrid");
+    if (!grid) return;
+    grid.replaceChildren();
+    const margen = (f) => (f.margen === null || f.margen === undefined ? "N/D" : porcentaje(f.margen));
+    const cliente = [["Cliente", (f) => f.nombre || `#${f.cliente_id}`], ["Utilidad", (f) => moneda(f.utilidad)], ["Margen", margen]];
+    const equipo = [["Equipo", (f) => f.serial || `#${f.equipo_id}`], ["Utilidad", (f) => moneda(f.utilidad)], ["Margen", margen]];
+    grid.append(
+        tablaRanking("Clientes más rentables", r.clientes_mas_rentables, cliente),
+        tablaRanking("Clientes menos rentables", r.clientes_menos_rentables, cliente),
+        tablaRanking("Equipos más rentables", r.equipos_mas_rentables, equipo),
+        tablaRanking("Equipos menos rentables", r.equipos_menos_rentables, equipo),
+        tablaRanking("Equipos con más fallas", r.equipos_mas_fallas,
+            [["Equipo", (f) => f.serial || `#${f.equipo_id}`], ["Correctivos", (f) => entero(f.correctivos)]]),
+    );
 }
 
 function periodoAnterior(periodo) {
@@ -306,7 +443,7 @@ function renderIndicadoresTecnicos(container, ind) {
     (ind.costo_tecnico_por_contrato || []).forEach((c) => {
         container.appendChild(keyValue(
             `Costo técnico contrato ${c.contrato_id ?? "sin contrato"}`,
-            `${moneda(c.costo_correctivos)} en correctivos · ${moneda(c.costos_registrados)} registrados en Costos`,
+            `${moneda(c.total)} (correctivos ${moneda(c.correctivos)} · respaldos ${moneda(c.respaldos)} · otros registrados ${moneda(c.registrados)})`,
         ));
     });
 }

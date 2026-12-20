@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from routers.auth import get_current_user
+from Servicio.comparativos import comparativo, rankings
 from Servicio.indicadores_tecnicos import indicadores_tecnicos
 from Servicio.Informes_mensuales import (
     informe_general,
@@ -69,5 +70,26 @@ async def obtener_informe_tecnico(periodo: str, usuario=Depends(get_current_user
         # Paso 18: indicadores tecnicos de la seccion 13.3.
         informe["indicadores"] = indicadores_tecnicos(periodo)
         return {"success": True, "informe": informe}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@router.get("/api/informes/{periodo}/comparativo")
+async def obtener_comparativo(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
+    # Paso 21 (seccion 17): indicadores del mes contra el mes anterior y acumulado del año.
+    try:
+        return {"success": True, "comparativo": comparativo(periodo, empresa)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/api/informes/{periodo}/rankings")
+async def obtener_rankings(
+    periodo: str, alcance: str = "mes", empresa: Optional[str] = None, top: int = 5,
+    usuario=Depends(get_current_user),
+):
+    # Paso 21: clientes y equipos mas y menos rentables y equipos con mas fallas.
+    # alcance: "mes" (solo el periodo) o "anio" (de enero al periodo).
+    try:
+        return {"success": True, "rankings": rankings(periodo, alcance, empresa, max(1, min(top, 50)))}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
