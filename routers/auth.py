@@ -158,7 +158,8 @@ async def login(request: Request, datos: LoginRequest, response: Response):
         max_age=DURACION_SESION_SEGUNDOS,
     )
 
-    return {"success": True, "message": "Sesión iniciada", "email": usuario.email, "rol": usuario.rol.value}
+    return {"success": True, "message": "Sesión iniciada", "email": usuario.email, "rol": usuario.rol.value,
+            "permisos": _permisos(usuario)}
 
 
 def leer_sesion(token_sesion: str):
@@ -209,9 +210,17 @@ def _serializar_usuario(usuario):
     }
 
 
+def _permisos(usuario):
+    # Import local: catalogo_modelos importa todos los repositorios.
+    from catalogo_modelos import obtener_tipos
+    from Modulos.Permisos import permisos_de
+    return permisos_de(usuario, obtener_tipos())
+
+
 @router.get("/me")
 async def obtener_sesion(usuario=Depends(get_current_user)):
-    return {"success": True, "usuario": _serializar_usuario(usuario)}
+    # Paso 22: "permisos" le dice al frontend que mostrar; el backend los vuelve a exigir.
+    return {"success": True, "usuario": _serializar_usuario(usuario), "permisos": _permisos(usuario)}
 
 
 @router.post("/logout")
