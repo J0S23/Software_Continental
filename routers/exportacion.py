@@ -29,6 +29,7 @@ from reportlab.platypus import (
 from catalogo_modelos import obtener_configuracion_tipo
 from routers.auth import get_current_user
 from servicios_datos import listar_registros, obtener_campos, obtener_modelo, serializar
+from Servicio.comparativos import comparativo, rankings
 from Servicio.Informes_mensuales import (
     informe_general,
     informe_por_cliente,
@@ -553,6 +554,125 @@ async def exportar_informe_tecnico_excel(periodo: str, usuario=Depends(get_curre
         _excel_hoja_tabla(wb, "Repuestos mas usados", ["Repuesto", "Cantidad"], filas)
 
     return _streaming_excel(_excel_a_bytes(wb), f"informe_tecnico_{periodo}.xlsx")
+
+
+# ============== Comparativo mes a mes y rankings (paso 21) ==============
+
+def _valor_indicador(valor, unidad):
+    if valor is None:
+        return "N/D"
+    if unidad == "dinero":
+        return _moneda(valor)
+    if unidad == "porcentaje":
+        return _porcentaje(valor)
+    return f"{valor:,.0f}".replace(",", ".")
+
+
+def _variacion_texto(valor, en):
+    if valor is None:
+        return "N/D"
+    return f"{valor:+.1f} pts" if en == "puntos" else f"{valor:+.1f}%"
+
+
+def _filas_comparativo(datos, texto=True):
+    """Filas del comparativo: en texto para el PDF, en numeros para el Excel."""
+    filas = []
+    for i in datos["indicadores"]:
+        if texto:
+            filas.append([
+                i["etiqueta"], _valor_indicador(i["actual"], i["unidad"]),
+                _valor_indicador(i["mes_anterior"], i["unidad"]), _variacion_texto(i["variacion_mes"], i["variacion_en"]),
+                _valor_indicador(i["acumulado_anio"], i["unidad"]) if i["acumulado_anio"] is not None else "-",
+                _variacion_texto(i["variacion_acumulada"], i["variacion_en"]),
+            ])
+        else:
+            filas.append([
+                i["etiqueta"], i["actual"], i["mes_anterior"], i["variacion_mes"],
+                i["acumulado_anio"], i["base_acumulada"], i["variacion_acumulada"],
+                "puntos" if i["variacion_en"] == "puntos" else "%",
+            ])
+    return filas
+
+
+ENCABEZADOS_RANKING_CLIENTE = ["Cliente", "Nombre", "Ingreso sin IVA", "Costo", "Utilidad", "Margen %"]
+ENCABEZADOS_RANKING_EQUIPO = ["Equipo", "Serial", "Ingreso sin IVA", "Costo", "Utilidad", "Margen %"]
+SECCIONES_RANKING = (
+    ("clientes_mas_rentables", "Clientes mas rentables", "cliente"),
+    ("clientes_menos_rentables", "Clientes menos rentables", "cliente"),
+    ("equipos_mas_rentables", "Equipos mas rentables", "equipo"),
+    ("equipos_menos_rentables", "Equipos menos rentables", "equipo"),
+)
+
+
+def _filas_ranking(filas, tipo, texto=True):
+    salida = []
+    for f in filas:
+        ident = [f["cliente_id"], f["nombre"] or "-"] if tipo == "cliente" else [f["equipo_id"], f["serial"] or "-"]
+        if texto:
+            salida.append(ident + [_moneda(f["ingreso"]), _moneda(f["costo"]), _moneda(f["utilidad"]), _porcentaje(f["margen"])])
+        else:
+            salida.append(ident + [f["ingreso"], f["costo"], f["utilidad"], f["margen"]])
+    return salida
+
+
+def _datos_comparativo(periodo, empresa, alcance):
+    try:
+        return comparativo(periodo, empresa), rankings(periodo, alcance, empresa)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/api/informes/{periodo}/comparativo/pdf")
+async def exportar_comparativo_pdf(
+    periodo: str, empresa: Optional[str] = None, alcance: str = "mes", usuario=Depends(get_current_user),
+):
+    datos, ranking = _datos_comparativo(periodo, empresa, alcance)
+    buffer, doc = _doc_base()
+    estilos = getSampleStyleSheet()
+    story = [
+        Paragraph("Comparativo mes a mes - Continental", estilos["Title"]),
+        Paragraph(f"Periodo: {periodo} (contra {datos['periodo_anterior']}) · Empresa: {datos['empresa'] or 'Todas'}",
+                  estilos["Normal"]),
+        Spacer(1, 12),
+        _tabla_lista(["Indicador", "Mes", "Mes anterior", "Variacion", f"Acumulado {datos['anio']}", "Var. acumulada"],
+                     _filas_comparativo(datos)),
+        Spacer(1, 6),
+        Paragraph("Cartera, contratos y equipos son saldos al cierre: su variacion acumulada es contra el cierre del "
+                  "año anterior. El margen varia en puntos.", estilos["Italic"]),
+    ]
+    titulo_alcance = "del mes" if alcance == "mes" else f"de enero a {periodo}"
+    for clave, titulo, tipo in SECCIONES_RANKING:
+        story += [Spacer(1, 14), Paragraph(f"{titulo} ({titulo_alcance})", estilos["Heading3"])]
+        filas = _filas_ranking(ranking[clave], tipo)
+        encabezados = ENCABEZADOS_RANKING_CLIENTE if tipo == "cliente" else ENCABEZADOS_RANKING_EQUIPO
+        story.append(_tabla_lista(encabezados, filas) if filas else Paragraph("Sin datos.", estilos["Normal"]))
+    story += [Spacer(1, 14), Paragraph(f"Equipos con mas fallas ({titulo_alcance})", estilos["Heading3"])]
+    fallas = [[e["equipo_id"], e["serial"] or "-", e["correctivos"]] for e in ranking["equipos_mas_fallas"]]
+    story.append(_tabla_lista(["Equipo", "Serial", "Correctivos"], fallas) if fallas else Paragraph("Sin datos.", estilos["Normal"]))
+    doc.build(story)
+    buffer.seek(0)
+    return StreamingResponse(
+        buffer, media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="comparativo_{periodo}.pdf"'},
+    )
+
+
+@router.get("/api/informes/{periodo}/comparativo/excel")
+async def exportar_comparativo_excel(
+    periodo: str, empresa: Optional[str] = None, alcance: str = "mes", usuario=Depends(get_current_user),
+):
+    datos, ranking = _datos_comparativo(periodo, empresa, alcance)
+    wb = Workbook()
+    _excel_hoja_tabla(wb, "Comparativo", [
+        "Indicador", periodo, datos["periodo_anterior"], "Variacion mes", f"Acumulado {datos['anio']}",
+        "Base acumulada", "Variacion acumulada", "Variacion en",
+    ], _filas_comparativo(datos, texto=False), primera=True)
+    for clave, titulo, tipo in SECCIONES_RANKING:
+        encabezados = ENCABEZADOS_RANKING_CLIENTE if tipo == "cliente" else ENCABEZADOS_RANKING_EQUIPO
+        _excel_hoja_tabla(wb, titulo, encabezados, _filas_ranking(ranking[clave], tipo, texto=False))
+    _excel_hoja_tabla(wb, "Equipos con mas fallas", ["Equipo", "Serial", "Correctivos"],
+                      [[e["equipo_id"], e["serial"], e["correctivos"]] for e in ranking["equipos_mas_fallas"]])
+    return _streaming_excel(_excel_a_bytes(wb), f"comparativo_{periodo}.xlsx")
 
 
 # ================= Excel: exportador generico de bases completas =================
