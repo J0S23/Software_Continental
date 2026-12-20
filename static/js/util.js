@@ -142,10 +142,12 @@ function formatearValor(value, campo = null) {
     if (value === null || value === undefined || value === "") return "N/D";
     const nombre = campo?.nombre || "";
     if (typeof value === "object") return JSON.stringify(value);
-    if (/(valor|monto|total|precio|costo|saldo|ingresos|costos|ganancia|recaudado|facturado|cartera|descuento)/i.test(nombre)) {
+    // Solo numeros: "fecha_costo" o "tipo_costo" tambien dicen "costo" y no son dinero.
+    const esNumero = typeof value === "number";
+    if (esNumero && /(valor|monto|total|precio|costo|saldo|ingresos|costos|ganancia|recaudado|facturado|cartera|descuento)/i.test(nombre)) {
         return moneda(value);
     }
-    if (/(porcentaje|margen|rentabilidad)/i.test(nombre)) {
+    if (esNumero && /(porcentaje|margen|rentabilidad)/i.test(nombre)) {
         return porcentaje(value);
     }
     if (campo?.tipo === "datetime") return fechaHoraCorta(value);
