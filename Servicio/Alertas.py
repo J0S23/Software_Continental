@@ -23,6 +23,7 @@ from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
 from Persistencia.InsumosRepositorio import InsumosRepositorio
 from Servicio.cartera_calculada import cartera_por_cliente, cartera_por_factura
 from Servicio.compromisos_pago import INCUMPLIDO, compromisos_evaluados
+from Servicio.tiempos_servicio import correctivos, tiempos_de_casos
 from Persistencia.RentabilidadRepositorio import RentabilidadRepositorio
 
 UMBRAL_VENCIMIENTO_DIAS = (90, 60, 30)
@@ -465,6 +466,40 @@ def _alertas_stock():
 
     return alertas
 
+def _alertas_tiempos_servicio():
+    #Paso 17 (seccion 6.4): correctivos abiertos que ya pasaron, o estan por pasar, el tiempo de respuesta o de solucion
+    #comprometido en el contrato. La referencia es el correctivo (servicio), asi que al atenderlo o solucionarlo la alerta se va sola.
+    alertas = []
+    for t in tiempos_de_casos(correctivos()):
+        if t["estado_caso"] and t["estado_caso"].strip().lower() == "cerrado":
+            continue
+        equipo = f"equipo {t['equipo_id']}" if t["equipo_id"] else "sin equipo"
+        if t["respuesta_vencida"]:
+            alertas.append(_alerta(
+                "respuesta_vencida", "critico",
+                f"El correctivo {t['servicio_id']} ({equipo}, contrato {t['contrato_id']}) no se ha atendido y "
+                f"ya paso el tiempo de respuesta comprometido de {t['tiempo_respuesta_comprometido']} h.",
+                t["servicio_id"],
+            ))
+        elif t["solucion_vencida"]:
+            alertas.append(_alerta(
+                "solucion_vencida", "critico",
+                f"El correctivo {t['servicio_id']} ({equipo}, contrato {t['contrato_id']}) no se ha solucionado y "
+                f"ya paso el tiempo de solucion comprometido de {t['tiempo_solucion_comprometido']} h.",
+                t["servicio_id"],
+            ))
+        elif t["respuesta_por_vencer"] or t["solucion_por_vencer"]:
+            tramo = "respuesta" if t["respuesta_por_vencer"] else "solucion"
+            limite = t["limite_respuesta"] if t["respuesta_por_vencer"] else t["limite_solucion"]
+            alertas.append(_alerta(
+                "tiempo_servicio_por_vencer", "advertencia",
+                f"El correctivo {t['servicio_id']} ({equipo}, contrato {t['contrato_id']}) esta por pasar el "
+                f"tiempo de {tramo} comprometido (limite {limite[:16].replace('T', ' ')}).",
+                t["servicio_id"],
+            ))
+    return alertas
+
+
 def generar_alertas(incluir_descartadas=False):
     hoy = datetime.utcnow()
 
@@ -477,6 +512,7 @@ def generar_alertas(incluir_descartadas=False):
         + _alertas_lecturas()
         + _alertas_toner()
         + _alertas_mantenimiento_correctivo()
+        + _alertas_tiempos_servicio()
         + _alertas_mantenimiento_preventivo(hoy)
         + _alertas_stock()
     )

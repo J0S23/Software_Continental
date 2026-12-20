@@ -261,6 +261,16 @@ function renderInformeTecnico(data) {
         keyValue("Tiempo promedio de respuesta", dias(data.tiempo_promedio_respuesta)),
         keyValue("Tiempo promedio de solución", dias(data.tiempo_promedio_solucion))
     );
+    const t = data.tiempos_servicio;
+    if (t) {
+        container.append(
+            keyValue("Respuesta promedio (horas)", horasTexto(t.tiempo_promedio_respuesta_horas)),
+            keyValue("Solución promedio (horas)", horasTexto(t.tiempo_promedio_solucion_horas)),
+            keyValue("Cumplimiento de respuesta", cumplimientoTexto(t.cumplimiento_respuesta_porcentaje, t.casos_medidos_respuesta)),
+            keyValue("Cumplimiento de solución", cumplimientoTexto(t.cumplimiento_solucion_porcentaje, t.casos_medidos_solucion)),
+            keyValue("Correctivos abiertos fuera de tiempo", entero(t.abiertos_vencidos)),
+        );
+    }
 
     const chartsGrid = document.createElement("div");
     chartsGrid.className = "grid grid-2-even";
@@ -329,6 +339,16 @@ async function cargarFichaContrato() {
     }
 }
 
+// Paso 17: tiempos de servicio comprometidos (seccion 6.4).
+function horasTexto(valor) {
+    return valor === null || valor === undefined ? "N/D" : `${Number(valor).toLocaleString("es-CO")} h`;
+}
+
+function cumplimientoTexto(porcentajeValor, casos) {
+    if (porcentajeValor === null || porcentajeValor === undefined) return "Sin casos medidos";
+    return `${porcentaje(porcentajeValor)} de ${casos} caso${casos === 1 ? "" : "s"}`;
+}
+
 function renderFichaContrato(data) {
     // Seccion 6: resumen, valor mensual (antes de IVA / IVA / total), equipos y
     // todos los campos guardados del contrato.
@@ -349,6 +369,20 @@ function renderFichaContrato(data) {
         keyValue("Valor mensual total", moneda(v.valor_total)),
         keyValue("Equipos activos", String(data.cantidad_equipos || 0)),
     );
+    const s = data.cumplimiento_servicio;
+    if (s) {
+        container.append(
+            keyValue("Respuesta comprometida", horasTexto(s.tiempo_respuesta_comprometido)),
+            keyValue("Solución comprometida", horasTexto(s.tiempo_solucion_comprometido)),
+            keyValue("Correctivos del contrato", entero(s.casos)),
+            keyValue("Cumplimiento de respuesta", cumplimientoTexto(s.cumplimiento_respuesta_porcentaje, s.casos_medidos_respuesta)),
+            keyValue("Cumplimiento de solución", cumplimientoTexto(s.cumplimiento_solucion_porcentaje, s.casos_medidos_solucion)),
+            keyValue("Respuesta promedio", horasTexto(s.tiempo_promedio_respuesta_horas)),
+            keyValue("Solución promedio", horasTexto(s.tiempo_promedio_solucion_horas)),
+        );
+        if (s.abiertos_vencidos) container.appendChild(keyValue("Abiertos fuera de tiempo", entero(s.abiertos_vencidos)));
+        if (s.fuera_de_contrato) container.appendChild(keyValue("Correctivos no incluidos en el contrato", entero(s.fuera_de_contrato)));
+    }
     (data.equipos || []).forEach((e) => {
         container.appendChild(keyValue(
             `Equipo #${e.equipo_id}`,
