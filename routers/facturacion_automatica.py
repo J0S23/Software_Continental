@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from Modulos.enums import EmpresaFacturadora, EstadoFactura
-from Modulos.Permisos import verificar_permiso_escritura
+from Modulos.Permisos import verificar_permiso_escritura, verificar_permiso_lectura
 from routers.auth import get_current_user
 from Servicio.FacturacionAutomatica import calcular_facturacion, generar_facturacion
 
@@ -28,6 +28,7 @@ class GenerarFacturacionRequest(BaseModel):
 async def previsualizar_facturacion(contrato_id: int, periodo: str, usuario=Depends(get_current_user)):
     """Calcula la facturacion del contrato/periodo SIN crear ningun registro.
     Util para mostrar un preview antes de que el usuario confirme."""
+    verificar_permiso_lectura("facturacion", usuario)
     try:
         calculo = calcular_facturacion(contrato_id, periodo)
     except ValueError as exc:

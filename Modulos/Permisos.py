@@ -1,7 +1,8 @@
 # Matriz de permisos por rol para el CRUD generico de routers/datos.py.
 #
 # Reglas fijas (no dependen de esta matriz, se aplican aparte):
-#   - Lectura (GET): cualquier usuario logueado, sin importar el rol.
+#   - Lectura (GET): desde el paso 22 sigue PERMISOS_LECTURA (mas abajo); los
+#     tipos que no estan ahi los lee cualquier usuario logueado.
 #   - Eliminar (DELETE): solo Administrador general, para TODOS los tipos
 #    "Eliminar registros, solo para administrador".
 #   - "usuarios" es un caso especial: solo Administrador general puede
@@ -57,6 +58,42 @@ PERMISOS_CREAR_EDITAR = {
 ROLES_VALIDAR_LECTURAS = {RolUsuario.COORDINACION_RENTA, RolUsuario.FACTURACION}
 
 
+# ---------------- Permisos de lectura y de la seccion 20.2 (paso 22) ----------------
+_G = RolUsuario
+# Ven todo lo financiero.
+_FINANCIEROS = {_G.GERENCIA, _G.SUBGERENCIA_FINANCIERA, _G.COORDINACION_RENTA, _G.FACTURACION, _G.CARTERA}
+# Ven costos y rentabilidad (margenes de la empresa).
+_GERENCIALES = {_G.GERENCIA, _G.SUBGERENCIA_FINANCIERA, _G.COORDINACION_RENTA}
+
+# tipo -> roles que lo pueden LEER (ademas de Administrador general y de los
+# roles que lo pueden crear/editar, que siempre lo leen). Un tipo que no este
+# aqui lo lee cualquier usuario logueado (clientes, equipos, contratos,
+# lecturas, servicio tecnico, inventario...). "Consulta limitada" solo ve esos.
+PERMISOS_LECTURA = {
+    "usuarios": set(),
+    "facturacion": _FINANCIEROS | {_G.EJECUTIVO_COMERCIAL},
+    "cartera": _FINANCIEROS | {_G.EJECUTIVO_COMERCIAL},
+    "compromisos_pago": _FINANCIEROS | {_G.EJECUTIVO_COMERCIAL},
+    "pagos": _FINANCIEROS,
+    "costos": _GERENCIALES,
+    "costos_estandar": _GERENCIALES,
+    "rentabilidad": _GERENCIALES,
+}
+
+# "Ver informes gerenciales": dashboard, informe general, por cliente, de
+# cartera, comparativo, rankings y rentabilidad calculada. El informe tecnico,
+# el de equipo y las fichas son operativos: los ve cualquiera.
+ROLES_VER_INFORMES = set(_FINANCIEROS)
+# "Exportar informacion": PDF/Excel de informes y bases completas a Excel
+# (ademas hay que poder leer lo que se exporta).
+ROLES_EXPORTAR = set(_FINANCIEROS)
+# "Ver historial de cambios": estos roles, y quien puede editar ese tipo.
+ROLES_VER_HISTORIAL = set(_GERENCIALES)
+# "Aprobar contratos": pasar un contrato a activo desde prospecto o en aprobacion.
+ROLES_APROBAR_CONTRATOS = {_G.GERENCIA, _G.COORDINACION_RENTA}
+ESTADOS_POR_APROBAR = {None, "", "prospecto", "en_aprobacion"}
+
+
 def _es_administrador(usuario):
     return usuario.rol == RolUsuario.ADMINISTRADOR_GENERAL
 
@@ -100,3 +137,88 @@ def verificar_permiso_validar_lecturas(usuario):
         status_code=403,
         detail=f"Tu rol ({usuario.rol.value}) no tiene permiso para validar lecturas",
     )
+
+
+def _negar(usuario, accion):
+    raise HTTPException(status_code=403, detail=f"Tu rol ({usuario.rol.value}) no tiene permiso para {accion}")
+
+
+def puede_escribir(tipo, usuario):
+    if _es_administrador(usuario):
+        return True
+    clave = tipo.lower()
+    return clave not in TIPOS_SOLO_ADMIN_ESCRITURA and usuario.rol in PERMISOS_CREAR_EDITAR.get(clave, set())
+
+
+def puede_leer(tipo, usuario):
+    clave = tipo.lower()
+    if _es_administrador(usuario) or clave not in PERMISOS_LECTURA:
+        return True
+    return usuario.rol in PERMISOS_LECTURA[clave] or puede_escribir(clave, usuario)
+
+
+def verificar_permiso_lectura(tipo, usuario):
+    if not puede_leer(tipo, usuario):
+        _negar(usuario, f"ver '{tipo}'")
+
+
+def puede_ver_informes(usuario):
+    return _es_administrador(usuario) or usuario.rol in ROLES_VER_INFORMES
+
+
+def verificar_permiso_informes(usuario):
+    if not puede_ver_informes(usuario):
+        _negar(usuario, "ver informes gerenciales")
+
+
+def puede_exportar(usuario):
+    return _es_administrador(usuario) or usuario.rol in ROLES_EXPORTAR
+
+
+def verificar_permiso_exportar(usuario, tipo=None):
+    if not puede_exportar(usuario):
+        _negar(usuario, "exportar informacion")
+    if tipo is not None:
+        verificar_permiso_lectura(tipo, usuario)
+
+
+def puede_ver_historial(tipo, usuario):
+    if not puede_leer(tipo, usuario):
+        return False
+    return _es_administrador(usuario) or usuario.rol in ROLES_VER_HISTORIAL or puede_escribir(tipo, usuario)
+
+
+def verificar_permiso_historial(tipo, usuario):
+    if not puede_ver_historial(tipo, usuario):
+        _negar(usuario, f"ver el historial de '{tipo}'")
+
+
+def puede_aprobar_contratos(usuario):
+    return _es_administrador(usuario) or usuario.rol in ROLES_APROBAR_CONTRATOS
+
+
+def es_aprobacion(estado_anterior, estado_nuevo):
+    """True si el cambio de estado aprueba el contrato (lo deja activo desde
+    prospecto, en aprobacion o sin estado; crearlo ya activo tambien cuenta)."""
+    nuevo = (estado_nuevo or "").strip().lower()
+    anterior = (estado_anterior or "").strip().lower()
+    return nuevo == "activo" and anterior in ESTADOS_POR_APROBAR
+
+
+def verificar_aprobacion_contrato(usuario, estado_anterior, estado_nuevo):
+    if es_aprobacion(estado_anterior, estado_nuevo) and not puede_aprobar_contratos(usuario):
+        _negar(usuario, "aprobar contratos: dejalo en 'en_aprobacion' para que Gerencia o Coordinacion de renta lo apruebe")
+
+
+def permisos_de(usuario, tipos):
+    """Resumen para el frontend (no reemplaza las verificaciones del backend)."""
+    return {
+        "lectura": sorted(t for t in tipos if puede_leer(t, usuario)),
+        "escritura": sorted(t for t in tipos if puede_escribir(t, usuario)),
+        "historial": sorted(t for t in tipos if puede_ver_historial(t, usuario)),
+        "eliminar": _es_administrador(usuario),
+        "ver_informes": puede_ver_informes(usuario),
+        "exportar": puede_exportar(usuario),
+        "aprobar_contratos": puede_aprobar_contratos(usuario),
+        "validar_lecturas": _es_administrador(usuario) or usuario.rol in ROLES_VALIDAR_LECTURAS,
+    }

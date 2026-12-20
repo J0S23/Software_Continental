@@ -1,6 +1,8 @@
 # CRUD generico para cualquier tipo definido en catalogo_modelos.CATALOGO_DATOS:
 # GET/POST/PUT/DELETE /api/{tipo}[/{registro_id}]. El {tipo} en la URL (p. ej.
 # "clientes", "equipos") selecciona la configuracion y el repositorio a usar.
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from Persistencia.HistorialRepositorio import HistorialRepositorio
@@ -10,7 +12,15 @@ from catalogo_modelos import (
     obtener_configuracion_frontend,
     obtener_tipos,
 )
-from Modulos.Permisos import verificar_permiso_escritura, verificar_permiso_eliminar
+from Modulos.Permisos import (
+    es_aprobacion,
+    verificar_aprobacion_contrato,
+    verificar_permiso_eliminar,
+    verificar_permiso_escritura,
+    verificar_permiso_historial,
+    verificar_permiso_lectura,
+)
+from Persistencia.ContratosRepositorio import ContratosRepositorio
 from routers.auth import get_current_user
 from servicios_datos import (
     actualizar_registro,
@@ -24,6 +34,22 @@ from servicios_datos import (
 )
 
 router = APIRouter()
+
+
+def _revisar_aprobacion(tipo, usuario, valores, registro_id=None):
+    """Paso 22 (seccion 20.2, "Aprobar contratos"): dejar un contrato activo
+    desde prospecto o en aprobacion (o crearlo ya activo) solo lo hacen
+    Gerencia, Coordinacion de renta y Administrador general. Al aprobar se
+    pone la fecha de aprobacion si no la traen."""
+    if tipo.lower() != "contratos" or "estado_contrato" not in valores:
+        return
+    anterior = None
+    if registro_id is not None:
+        contrato = ContratosRepositorio.obtener_por_id(registro_id)
+        anterior = contrato.estado_contrato if contrato else None
+    verificar_aprobacion_contrato(usuario, anterior, valores["estado_contrato"])
+    if es_aprobacion(anterior, valores["estado_contrato"]) and not valores.get("fecha_aprobacion"):
+        valores["fecha_aprobacion"] = datetime.utcnow()
 
 
 @router.get("/api/tipos")
@@ -41,6 +67,7 @@ async def obtener_registros(tipo: str, skip: int = 0, limit: int = 100, usuario=
     # Catch-all de 2 segmentos: por eso app.py registra este router al final,
     # despues de exportacion/alertas/facturacion_automatica.
     configuracion = obtener_configuracion_tipo(tipo)
+    verificar_permiso_lectura(tipo, usuario)
     modelo = obtener_modelo(configuracion)
     campos = obtener_campos(configuracion)
     total = len(listar_registros(modelo))
@@ -60,6 +87,7 @@ async def agregar_registro(tipo: str, request: Request, usuario=Depends(get_curr
     campos = obtener_campos(configuracion)
     datos = await request.json()
     valores = normalizar_payload(configuracion, datos)
+    _revisar_aprobacion(tipo, usuario, valores)
     registro = crear_registro(modelo, valores, usuario_id=usuario.id, tipo_entidad=tipo)
 
     return {
@@ -77,6 +105,7 @@ async def editar_registro(tipo: str, registro_id: int, request: Request, usuario
     campos = obtener_campos(configuracion)
     datos = await request.json()
     valores = normalizar_payload(configuracion, datos)
+    _revisar_aprobacion(tipo, usuario, valores, registro_id)
     registro = actualizar_registro(modelo, registro_id, valores, usuario_id=usuario.id, tipo_entidad=tipo)
 
     if not registro:
@@ -102,6 +131,7 @@ async def eliminar_registro(tipo: str, registro_id: int, usuario=Depends(get_cur
 
 @router.get("/api/historial/{tipo}/{entidad_id}")
 async def obtener_historial(tipo: str, entidad_id: int, usuario=Depends(get_current_user)):
+    verificar_permiso_historial(tipo, usuario)
     registros = HistorialRepositorio.obtener_por_entidad(tipo, entidad_id)
     # Una sola consulta para todos los usuarios (en vez de una por entrada de
     # historial) y se arma el nombre para mostrar en vez del id crudo.
