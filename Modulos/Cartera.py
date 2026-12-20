@@ -1,6 +1,6 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
 
 
 class Cartera(Base):
@@ -10,8 +10,8 @@ class Cartera(Base):
     __tablename__ = "cartera"
 
     id = Column(Integer, primary_key=True, index=True)
-    cliente_id = Column(Integer)
-    monto = Column(Float)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"))
+    monto = Column(Dinero())
     estado = Column(String)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 

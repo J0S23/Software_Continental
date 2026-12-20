@@ -1,6 +1,6 @@
-from sqlalchemy import Column, DateTime, Float, Integer, String
+from sqlalchemy import Column, DateTime, Integer, String
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
 
 
 class CostoEstandar(Base):
@@ -15,7 +15,7 @@ class CostoEstandar(Base):
     id = Column(Integer, primary_key=True, index=True)
     clave = Column(String, unique=True, index=True, nullable=False)
     descripcion = Column(String, nullable=True)
-    valor = Column(Float, nullable=False, default=0)
+    valor = Column(Dinero(), nullable=False, default=0)
     unidad = Column(String, nullable=True)  # por visita, por mes, por pagina...
     observaciones = Column(String, nullable=True)
     fecha_actualizacion = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

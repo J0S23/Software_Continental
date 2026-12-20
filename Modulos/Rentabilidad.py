@@ -1,6 +1,7 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Text
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
+from Modulos.periodo import sincronizar_periodo_num
 
 
 class Rentabilidad(Base):
@@ -12,11 +13,13 @@ class Rentabilidad(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     periodo = Column(String)
-    contrato_id = Column(Integer, nullable=True)
-    cliente_id = Column(Integer, nullable=True)
-    ingresos = Column(Float, default=0)
-    costos = Column(Float, default=0)
-    ganancia = Column(Float, default=0)
+    # AAAAMM, lo llena Modulos/periodo.py al asignar periodo (paso 23).
+    periodo_num = Column(Integer, nullable=True, index=True)
+    contrato_id = Column(Integer, ForeignKey("contratos.id"), nullable=True)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=True)
+    ingresos = Column(Dinero(), default=0)
+    costos = Column(Dinero(), default=0)
+    ganancia = Column(Dinero(), default=0)
     porcentaje_rentabilidad = Column(Float, default=0)
     # Paso 10: detalle que pide la seccion 15 del documento.
     paginas_producidas = Column(Integer, nullable=True)  # B/N + color del periodo (None = sin lectura)
@@ -29,3 +32,6 @@ class Rentabilidad(Base):
     @staticmethod
     def crear_tabla():
         Base.metadata.create_all(bind=engine)
+
+
+sincronizar_periodo_num(Rentabilidad)

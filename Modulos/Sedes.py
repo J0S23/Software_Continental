@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 from datetime import datetime
 from base_de_datos import Base, engine
 
@@ -13,7 +13,7 @@ class Sedes(Base):
     # A que cliente pertenece esta sede. Sin ForeignKey a proposito, mismo patron que cliente_id/contrato_id/equipo_id en el resto
     # del proyecto (ver Modulos/Costos.py, Modulos/Lecturas.py, etc).
     
-    cliente_id = Column(Integer, nullable=False, index=True)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=False, index=True)
 
     codigo_sede = Column(String, nullable=True)
     nombre_sede = Column(String, nullable=False)

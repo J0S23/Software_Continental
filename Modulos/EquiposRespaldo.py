@@ -1,6 +1,6 @@
-from sqlalchemy import Boolean, Column, Integer, String, Float, DateTime
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
 
 
 class EquipoRespaldo(Base):
@@ -10,10 +10,10 @@ class EquipoRespaldo(Base):
     __tablename__ = "equipos_respaldo"
 
     id = Column(Integer, primary_key=True, index=True)
-    cliente_id = Column(Integer)
-    contrato_id = Column(Integer, nullable=True)
-    equipo_principal_id = Column(Integer)
-    equipo_respaldo_id = Column(Integer)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"))
+    contrato_id = Column(Integer, ForeignKey("contratos.id"), nullable=True)
+    equipo_principal_id = Column(Integer, ForeignKey("equipos.id"))
+    equipo_respaldo_id = Column(Integer, ForeignKey("equipos.id"))
     motivo = Column(String)
     tecnico_responsable = Column(String)
     contador_inicial_respaldo = Column(Integer, nullable=True)
@@ -24,7 +24,7 @@ class EquipoRespaldo(Base):
     # Ciclo de vida de la asignacion, no del equipo fisico (ese usa
     # Equipos.estado_equipo, via EquiposRepositorio). Valores: "activo" | "devuelto"
     estado_asignacion = Column(String, default="activo")
-    costo_asociado = Column(Float, default=0)
+    costo_asociado = Column(Dinero(), default=0)
     # Paso 20: True si costo_asociado lo calculo el sistema (depreciacion del
     # equipo de respaldo prorrateada por dias); se recalcula al editar o al
     # finalizar. False si lo digito alguien: no se toca.

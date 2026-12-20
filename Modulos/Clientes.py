@@ -1,6 +1,6 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Enum
+from sqlalchemy import Column, Integer, String, DateTime, Enum
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
 from .enums import TipoCliente, EstadoCliente, EmpresaFacturadora
 
 
@@ -34,7 +34,7 @@ class Clientes(Base):
     sector_economico = Column(String, nullable=True)
     actividad_principal = Column(String, nullable=True)
     pagina_web = Column(String, nullable=True)
-    cupo_credito = Column(Float, nullable=True)
+    cupo_credito = Column(Dinero(), nullable=True)
     responsable_cartera = Column(String, nullable=True)
     observaciones_financieras = Column(String, nullable=True)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)

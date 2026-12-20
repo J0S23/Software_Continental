@@ -1,6 +1,7 @@
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 from datetime import datetime
 from base_de_datos import Base, engine
+from Modulos.periodo import sincronizar_periodo_num
 
 
 class MantenimientoPreventivo(Base):
@@ -11,10 +12,12 @@ class MantenimientoPreventivo(Base):
     __tablename__ = "mantenimientos_preventivos"
 
     id = Column(Integer, primary_key=True, index=True)
-    equipo_id = Column(Integer, nullable=False)
-    cliente_id = Column(Integer, nullable=True)
-    contrato_id = Column(Integer, nullable=True)
+    equipo_id = Column(Integer, ForeignKey("equipos.id"), nullable=False)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=True)
+    contrato_id = Column(Integer, ForeignKey("contratos.id"), nullable=True)
     periodo = Column(String, nullable=True)  # "MM-YYYY", igual patron que EntregaToner
+    # AAAAMM, lo llena Modulos/periodo.py al asignar periodo (paso 23).
+    periodo_num = Column(Integer, nullable=True, index=True)
     fecha_programada = Column(DateTime, nullable=False)
     fecha_realizada = Column(DateTime, nullable=True)
     tecnico_asignado = Column(String, nullable=True)
@@ -31,3 +34,6 @@ class MantenimientoPreventivo(Base):
     @staticmethod
     def crear_tabla():
         Base.metadata.create_all(bind=engine)
+
+
+sincronizar_periodo_num(MantenimientoPreventivo)
