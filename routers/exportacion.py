@@ -238,7 +238,7 @@ def _pdf_informe_tecnico(periodo, datos):
         ["Correctivos del mes", datos["correctivos_del_mes"]],
         ["Tiempo promedio de respuesta (dias)", round(datos["tiempo_promedio_respuesta"], 1) if datos["tiempo_promedio_respuesta"] is not None else "N/D"],
         ["Tiempo promedio de solucion (dias)", round(datos["tiempo_promedio_solucion"], 1) if datos["tiempo_promedio_solucion"] is not None else "N/D"],
-    ]
+    ] + _filas_tiempos_servicio(datos, "N/D")
     for estado, cantidad in datos["preventivos_por_estado"].items():
         filas_indicadores.append([f"Preventivos '{estado}'", cantidad])
     story.append(_tabla_indicadores(filas_indicadores))
@@ -258,6 +258,22 @@ def _pdf_informe_tecnico(periodo, datos):
     doc.build(story)
     buffer.seek(0)
     return buffer
+
+
+def _filas_tiempos_servicio(datos, vacio):
+    # Paso 17: tiempos en horas y cumplimiento contra lo comprometido en los contratos.
+    t = datos.get("tiempos_servicio") or {}
+
+    def valor(clave):
+        return t.get(clave) if t.get(clave) is not None else vacio
+
+    return [
+        ["Tiempo promedio de respuesta (horas)", valor("tiempo_promedio_respuesta_horas")],
+        ["Tiempo promedio de solucion (horas)", valor("tiempo_promedio_solucion_horas")],
+        ["Cumplimiento de respuesta (%)", valor("cumplimiento_respuesta_porcentaje")],
+        ["Cumplimiento de solucion (%)", valor("cumplimiento_solucion_porcentaje")],
+        ["Correctivos abiertos fuera de tiempo", t.get("abiertos_vencidos", 0)],
+    ]
 
 
 @router.get("/api/informes/{periodo}/pdf")
@@ -523,7 +539,7 @@ async def exportar_informe_tecnico_excel(periodo: str, usuario=Depends(get_curre
         ["Correctivos del mes", datos["correctivos_del_mes"]],
         ["Tiempo promedio de respuesta (dias)", datos["tiempo_promedio_respuesta"]],
         ["Tiempo promedio de solucion (dias)", datos["tiempo_promedio_solucion"]],
-    ]
+    ] + _filas_tiempos_servicio(datos, None)
     for estado, cantidad in datos["preventivos_por_estado"].items():
         filas_indicadores.append([f"Preventivos '{estado}'", cantidad])
     _excel_hoja_indicadores(wb, "Resumen tecnico", filas_indicadores)

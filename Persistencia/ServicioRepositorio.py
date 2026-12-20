@@ -1,5 +1,6 @@
 from base_de_datos import SessionLocal
 from Modulos.Servicio import Servicio
+from Servicio.reglas_correctivos import CAMPOS_FECHA_CASO, validar_fechas_caso
 
 
 class ServicioRepositorio:
@@ -13,6 +14,11 @@ class ServicioRepositorio:
                 fecha_atencion=None, fecha_solucion=None, diagnostico=None,
                 costo_repuestos=0, costo_mano_obra=0, costo_desplazamiento=0,
                 requiere_respaldo="No", estado_caso=None, sesion=None):
+        # Paso 17: fecha y hora de solicitud <= atencion <= solucion.
+        fechas = validar_fechas_caso({
+            "fecha_solicitud": fecha_solicitud, "fecha_atencion": fecha_atencion, "fecha_solucion": fecha_solucion,
+        })
+        fecha_atencion = fechas["fecha_atencion"]
         db = sesion if sesion is not None else SessionLocal()
         try:
             nuevo_servicio = Servicio(
@@ -78,6 +84,14 @@ class ServicioRepositorio:
             servicio = db.query(Servicio).filter(Servicio.id == servicio_id).first()
             if not servicio:
                 return None
+            if set(CAMPOS_FECHA_CASO) & set(campos):
+                # Se valida con las fechas FINALES (lo nuevo encima de lo guardado).
+                fechas = validar_fechas_caso({
+                    **{c: getattr(servicio, c) for c in CAMPOS_FECHA_CASO},
+                    **{c: v for c, v in campos.items() if c in CAMPOS_FECHA_CASO},
+                })
+                if fechas["fecha_atencion"] != campos.get("fecha_atencion", servicio.fecha_atencion):
+                    campos["fecha_atencion"] = fechas["fecha_atencion"]
             for nombre_campo, valor in campos.items():
                 setattr(servicio, nombre_campo, valor)
             if sesion is None:

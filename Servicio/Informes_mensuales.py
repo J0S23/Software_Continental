@@ -47,6 +47,7 @@ from Servicio.cartera_calculada import cartera_por_cliente, estado_cuenta_factur
 from Servicio.compromisos_pago import INCUMPLIDO, PENDIENTE, compromisos_evaluados
 from Servicio.calculos_iva import ingreso_sin_iva
 from Servicio.filtro_empresa import factura_es_de, ids_contratos_de_empresa, normalizar_empresa
+from Servicio.tiempos_servicio import resumir, tiempos_de_casos
 
 # Que tipos de costo cuentan como "costos tecnicos" para el informe tecnico.
 TIPOS_COSTO_TECNICOS = [
@@ -478,6 +479,8 @@ def informe_tecnico(periodo):
         "preventivos_por_estado": preventivos_por_estado,
         "tiempo_promedio_respuesta": (sum(tiempos_respuesta) / len(tiempos_respuesta)) if tiempos_respuesta else None,
         "tiempo_promedio_solucion": (sum(tiempos_solucion) / len(tiempos_solucion)) if tiempos_solucion else None,
+        # Paso 17: en horas y contra lo comprometido en cada contrato (seccion 6.4).
+        "tiempos_servicio": resumir(tiempos_de_casos(correctivos)),
         "equipos_con_mas_fallas": [{"equipo_id": eid, "fallas": n} for eid, n in equipos_con_mas_fallas],
         "repuestos_mas_usados": [{"descripcion": desc, "cantidad": cant} for desc, cant in repuestos_mas_usados],
         "costos_tecnicos_por_contrato": costos_tecnicos_por_contrato,

@@ -268,8 +268,8 @@ CATALOGO_DATOS = {
             campo("retenciones_aplicables", "Retenciones aplicables", requerido=False),
             campo("observaciones_economicas", "Observaciones economicas", requerido=False),
             # Seccion 6.4: condiciones de servicio.
-            campo("tiempo_respuesta_horas", "Tiempo de respuesta (horas)", "number", requerido=False),
-            campo("tiempo_solucion_horas", "Tiempo de solucion (horas)", "number", requerido=False),
+            campo("tiempo_respuesta_horas", "Tiempo de respuesta comprometido (horas)", "number", requerido=False),
+            campo("tiempo_solucion_horas", "Tiempo de solucion comprometido (horas)", "number", requerido=False),
             campo("horario_atencion", "Horario de atencion", requerido=False),
             campo("preventivo_incluido", "Mantenimiento preventivo incluido", "boolean", ["Si", "No"], requerido=False),
             campo("frecuencia_preventivo", "Frecuencia del preventivo", "select", FRECUENCIAS_PREVENTIVO, requerido=False),
@@ -332,11 +332,12 @@ CATALOGO_DATOS = {
             campo("estado", "Estado", requerido=False),
             #Mantenimiento Correctivo , solo si mantenimiento=CORRECTIVO
             campo("contrato_id", "Contrato", "number", requerido=False),
-            campo("fecha_solicitud", "Fecha de solicitud", "date", requerido=False),
+            # Paso 17: fecha Y HORA, para medir los tiempos comprometidos del contrato (6.4).
+            campo("fecha_solicitud", "Fecha y hora de solicitud", "datetime", requerido=False),
             campo("falla_reportada", "Falla reportada", requerido=False),
             campo("prioridad", "Prioridad", "select", ["alta", "media", "baja"], requerido=False),
-            campo("fecha_atencion", "Fecha de atencion", "date", requerido=False),
-            campo("fecha_solucion", "Fecha de solucion", "date", requerido=False),
+            campo("fecha_atencion", "Fecha y hora de atencion", "datetime", requerido=False),
+            campo("fecha_solucion", "Fecha y hora de solucion", "datetime", requerido=False),
             campo("diagnostico", "Diagnostico", requerido=False),
             campo("costo_repuestos", "Costo de repuestos", "number", requerido=False),
             campo("costo_mano_obra", "Costo de mano de obra", "number", requerido=False),
