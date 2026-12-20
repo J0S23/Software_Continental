@@ -26,6 +26,7 @@ PERMISOS_CREAR_EDITAR = {
     "contrato_equipos": {RolUsuario.COORDINACION_RENTA},
     "contratos": {RolUsuario.COORDINACION_RENTA, RolUsuario.EJECUTIVO_COMERCIAL},
     "cambios_retiros": {RolUsuario.SERVICIO_TECNICO},
+    "actas": {RolUsuario.SERVICIO_TECNICO, RolUsuario.COORDINACION_RENTA},
     "equipos_respaldo": {RolUsuario.SERVICIO_TECNICO},
     "lecturas": {RolUsuario.COORDINACION_RENTA, RolUsuario.SERVICIO_TECNICO},
     "servicios": {RolUsuario.SERVICIO_TECNICO},

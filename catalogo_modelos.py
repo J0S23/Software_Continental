@@ -12,6 +12,7 @@ from Persistencia.CompromisosPagoRepositorio import CompromisosPagoRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
 from Persistencia.CambiosRetiroRepositorio import CambiosRetiroRepositorio
+from Persistencia.ActasRepositorio import ActasRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
 from Persistencia.EquiposRespaldoRepositorio import EquiposRespaldoRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
@@ -52,6 +53,11 @@ from Servicio.reglas_equipos import (
     ESTADOS_EQUIPO,
     ESTADOS_TECNICOS,
     RECOMENDACIONES,
+)
+from Servicio.reglas_actas import (
+    ESTADOS_FISICOS as ESTADOS_FISICOS_ACTA,
+    RECOMENDACIONES as RECOMENDACIONES_ACTA,
+    TIPOS_ACTA,
 )
 from Servicio.reglas_correctivos import (
     ESTADOS_CASO,
@@ -531,6 +537,44 @@ CATALOGO_DATOS = {
             "empresa_factura": EmpresaFacturadora,
             "estado_factura": EstadoFactura,
         },
+    },
+    "actas": {
+        "etiqueta": "Actas de instalacion, cambio y retiro",
+        "modelo": ActasRepositorio,
+        "campos": [
+            # Seccion 7. Al guardar, el acta hace el movimiento: asigna o retira el
+            # equipo del contrato y, en cambio/retiro, registra la lectura final.
+            campo("tipo_acta", "Tipo de acta", "select", TIPOS_ACTA),
+            campo("numero_acta", "Numero de acta (vacio = consecutivo automatico)", requerido=False),
+            campo("fecha_acta", "Fecha y hora", "datetime"),
+            campo("equipo_id", "Equipo (instalado, o el que se retira)", "number"),
+            campo("contrato_id", "Contrato (obligatorio en instalacion)", "number", requerido=False),
+            campo("cliente_id", "Cliente (vacio = el del contrato)", "number", requerido=False),
+            campo("equipo_nuevo_id", "Equipo que se instala (solo cambio)", "number", requerido=False),
+            campo("sede", "Sede", requerido=False),
+            campo("direccion", "Direccion", requerido=False),
+            campo("tecnico_responsable", "Tecnico responsable"),
+            campo("persona_cliente", "Persona que recibe (o entrega, en retiro)", requerido=False),
+            campo("cargo_persona_cliente", "Cargo de quien recibe", requerido=False),
+            campo("contador_bn", "Contador B/N (inicial en instalacion, final en cambio/retiro)", "number"),
+            campo("contador_color", "Contador color (si aplica)", "number", requerido=False),
+            campo("contador_escaner", "Contador escaner (si aplica)", "number", requerido=False),
+            campo("contador_nuevo_bn", "Contador inicial B/N del equipo nuevo (cambio)", "number", requerido=False),
+            campo("contador_nuevo_color", "Contador inicial color del equipo nuevo (cambio)", "number", requerido=False),
+            campo("contador_nuevo_escaner", "Contador inicial escaner del equipo nuevo (cambio)", "number", requerido=False),
+            campo("accesorios", "Accesorios entregados o recibidos", requerido=False),
+            campo("toner_consumibles", "Toner o consumibles entregados o recibidos", requerido=False),
+            campo("estado_fisico", "Estado fisico del equipo", "select", ESTADOS_FISICOS_ACTA, requerido=False),
+            campo("pruebas_realizadas", "Pruebas realizadas", requerido=False),
+            campo("capacitacion_realizada", "Capacitacion realizada", "boolean", ["Si", "No"], requerido=False),
+            campo("motivo", "Motivo (cambio/retiro)", requerido=False),
+            campo("recomendacion_tecnica", "Recomendacion tecnica posterior", "select", RECOMENDACIONES_ACTA,
+                  requerido=False),
+            campo("firma_cliente", "Firma del cliente (nombre de quien firma)", requerido=False),
+            campo("firma_tecnico", "Firma del tecnico (nombre)", requerido=False),
+            campo("evidencia", "Evidencia (enlace o descripcion; fotos en Adjuntos)", requerido=False),
+            campo("observaciones", "Observaciones", requerido=False),
+        ],
     },
     "cambios_retiros": {
     "etiqueta": "Cambios y Retiros",
