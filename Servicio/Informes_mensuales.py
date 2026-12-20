@@ -39,15 +39,14 @@ from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
-from Persistencia.ServicioRepositorio import ServicioRepositorio
+from Persistencia.CorrectivosRepositorio import CorrectivosRepositorio
 from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
-from Modulos.enums import TipoMantenimiento
 from Persistencia.PagosRepositorio import PagosRepositorio
 from Servicio.cartera_calculada import cartera_por_cliente, estado_cuenta_factura
 from Servicio.compromisos_pago import INCUMPLIDO, PENDIENTE, compromisos_evaluados
 from Servicio.calculos_iva import ingreso_sin_iva
 from Servicio.filtro_empresa import factura_es_de, ids_contratos_de_empresa, normalizar_empresa
-from Servicio.tiempos_servicio import resumir, tiempos_de_casos
+from Servicio.tiempos_servicio import correctivos as todos_los_correctivos, resumir, tiempos_de_casos
 
 # Que tipos de costo cuentan como "costos tecnicos" para el informe tecnico.
 TIPOS_COSTO_TECNICOS = [
@@ -194,9 +193,8 @@ def informe_general(periodo, empresa=None):
         recomendaciones.append(f"{len(contratos_por_vencer)} contrato(s) vencen en los proximos 60 dias.")
 
     correctivos_mes = [
-        s for s in ServicioRepositorio.obtener_todos()
-        if s.mantenimiento == TipoMantenimiento.CORRECTIVO
-        and _en_periodo(s.fecha_solicitud or s.fecha_creacion, mes, anio)
+        s for s in todos_los_correctivos()
+        if _en_periodo(s.fecha_solicitud or s.fecha_creacion, mes, anio)
     ]
     conteo_fallas_equipo_general = {}
     for c in correctivos_mes:
@@ -356,9 +354,8 @@ def informe_por_equipo(periodo, equipo_id):
     costos_total = sum(c.valor_total or 0 for c in costos)
 
     correctivos_mes = [
-        s for s in ServicioRepositorio.obtener_todos()
-        if s.equipo_id == equipo_id and s.mantenimiento == TipoMantenimiento.CORRECTIVO
-        and _en_periodo(s.fecha_solicitud or s.fecha_creacion, mes, anio)
+        s for s in CorrectivosRepositorio.obtener_por_equipo(equipo_id)
+        if _en_periodo(s.fecha_solicitud or s.fecha_creacion, mes, anio)
     ]
     preventivos_mes = [
         p for p in MantenimientosPreventivosRepositorio.obtener_por_equipo(equipo_id)
@@ -432,9 +429,8 @@ def informe_tecnico(periodo):
     mes, anio = _parse_periodo(periodo)
 
     correctivos = [
-        s for s in ServicioRepositorio.obtener_todos()
-        if s.mantenimiento == TipoMantenimiento.CORRECTIVO
-        and _en_periodo(s.fecha_solicitud or s.fecha_creacion, mes, anio)
+        s for s in todos_los_correctivos()
+        if _en_periodo(s.fecha_solicitud or s.fecha_creacion, mes, anio)
     ]
 
     tiempos_respuesta = [

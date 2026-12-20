@@ -16,9 +16,7 @@ from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
-from Persistencia.ServicioRepositorio import ServicioRepositorio
 from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
-from Modulos.enums import TipoMantenimiento
 from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
 from Persistencia.InsumosRepositorio import InsumosRepositorio
 from Servicio.cartera_calculada import cartera_por_cliente, cartera_por_factura
@@ -370,15 +368,13 @@ def _alertas_lecturas():
 
 
 def _alertas_mantenimiento_correctivo():
-    """Equipos con fallas recurrentes: cuenta correctivos (Servicio con
-    mantenimiento=CORRECTIVO) acumulados por equipo. No filtra por periodo:
+    """Equipos con fallas recurrentes: cuenta correctivos (tabla correctivos,
+    paso 18) acumulados por equipo. No filtra por periodo:
     'recurrente' se evalua sobre el historial completo del equipo."""
     alertas = []
-    correctivos = ServicioRepositorio.obtener_todos()
-
     conteo_por_equipo = {}
-    for s in correctivos:
-        if s.mantenimiento != TipoMantenimiento.CORRECTIVO or not s.equipo_id:
+    for s in correctivos():
+        if not s.equipo_id:
             continue
         conteo_por_equipo[s.equipo_id] = conteo_por_equipo.get(s.equipo_id, 0) + 1
 

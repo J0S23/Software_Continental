@@ -30,7 +30,7 @@ const HIDDEN_DATA_TYPES = new Set(["usuarios"]);
 const IMPORTABLE_TYPES = new Set([
     "clientes", "contactos_cliente", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
     "facturacion", "pagos", "compromisos_pago", "costos", "cartera", "rentabilidad",
-    "mantenimientos_preventivos", "servicios", "cambios_retiros", "equipos_respaldo",
+    "mantenimientos_preventivos", "servicios", "correctivos", "cambios_retiros", "equipos_respaldo",
     "tipos_insumo", "insumos", "entregas_toner", "repuestos",
 ]);
 
@@ -47,6 +47,7 @@ const PERMISOS_CREAR_EDITAR = {
     equipos_respaldo: ["Servicio técnico"],
     lecturas: ["Coordinación de renta", "Servicio técnico"],
     servicios: ["Servicio técnico"],
+    correctivos: ["Servicio técnico"],
     mantenimientos_preventivos: ["Servicio técnico"],
     repuestos: ["Logística / almacén", "Servicio técnico"],
     insumos: ["Logística / almacén"],
@@ -88,7 +89,7 @@ function vistaPermitida(view) {
 const DATA_GROUP_VIEWS = [
     { view: "base_comercial", title: "Base comercial", eyebrow: "Clientes y contratos", keys: ["clientes", "contactos_cliente", "sedes", "contratos", "contrato_equipos", "equipos"] },
     { view: "operacion_mensual", title: "Operación mensual", eyebrow: "Lecturas y facturación", keys: ["lecturas", "facturacion", "pagos", "compromisos_pago", "costos", "rentabilidad"] },
-    { view: "servicio_tecnico", title: "Servicio técnico", eyebrow: "Mantenimiento y soporte", keys: ["servicios", "mantenimientos_preventivos", "cambios_retiros", "equipos_respaldo"] },
+    { view: "servicio_tecnico", title: "Servicio técnico", eyebrow: "Mantenimiento y soporte", keys: ["correctivos", "servicios", "mantenimientos_preventivos", "cambios_retiros", "equipos_respaldo"] },
     { view: "inventario", title: "Inventario", eyebrow: "Insumos y repuestos", keys: ["tipos_insumo", "insumos", "entregas_toner", "repuestos"] },
 ];
 

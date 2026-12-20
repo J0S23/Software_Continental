@@ -9,8 +9,8 @@ from base_de_datos import SessionLocal
 from errores import ErrorDeNegocio
 from Modulos.Lecturas import Lecturas
 from Modulos.MantenimientosPreventivos import MantenimientoPreventivo
-from Modulos.Servicio import Servicio
-from Modulos.enums import EstadoAprobacion, RolUsuario, TipoMantenimiento
+from Modulos.Correctivos import Correctivo
+from Modulos.enums import EstadoAprobacion, RolUsuario
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Servicio.Informes_mensuales import informe_por_equipo
@@ -93,9 +93,8 @@ def test_hoja_de_vida_calcula_contadores_mantenimientos_y_valor():
         MantenimientoPreventivo(equipo_id=equipo.id, fecha_programada=datetime(2038, 2, 1),
                                 fecha_realizada=datetime(2038, 2, 2), repuestos_utilizados="rodillo"),
         MantenimientoPreventivo(equipo_id=equipo.id, fecha_programada=datetime(2038, 5, 1)),
-        *[Servicio(cliente_id=1, equipo_id=equipo.id, nombre_servicio="Correctivo",
-                   mantenimiento=TipoMantenimiento.CORRECTIVO, falla_reportada=f"atasco {n}",
-                   fecha_solicitud=datetime(2038, 3, n)) for n in (1, 10, 20)],
+        *[Correctivo(cliente_id=1, equipo_id=equipo.id, falla_reportada=f"atasco {n}",
+                     fecha_solicitud=datetime(2038, 3, n)) for n in (1, 10, 20)],
     )
 
     ficha = ficha_equipo(equipo.id, hoy=datetime(2038, 7, 20))

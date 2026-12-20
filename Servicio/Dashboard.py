@@ -33,10 +33,9 @@ from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
 from Servicio.Informes_mensuales import _parse_periodo, informe_general, informe_por_cliente
-from Persistencia.ServicioRepositorio import ServicioRepositorio
+from Persistencia.CorrectivosRepositorio import CorrectivosRepositorio
 from Persistencia.PagosRepositorio import PagosRepositorio
 from Servicio.cartera_calculada import estado_cuenta_factura
-from Modulos.enums import TipoMantenimiento
 
 # Limites de dias de mora para agrupar cartera por antiguedad.
 RANGOS_ANTIGUEDAD_CARTERA = (
@@ -219,9 +218,8 @@ def serie_correctivos_por_equipo(periodo_final, meses=6):
     for periodo in _periodos_hacia_atras(periodo_final, meses):
         mes, anio = _parse_periodo(periodo)
         correctivos = [
-            s for s in ServicioRepositorio.obtener_todos()
-            if s.mantenimiento == TipoMantenimiento.CORRECTIVO
-            and s.equipo_id
+            s for s in CorrectivosRepositorio.obtener_todos()
+            if s.equipo_id
             and (s.fecha_solicitud or s.fecha_creacion)
             and (s.fecha_solicitud or s.fecha_creacion).month == mes
             and (s.fecha_solicitud or s.fecha_creacion).year == anio

@@ -271,6 +271,7 @@ function renderInformeTecnico(data) {
             keyValue("Correctivos abiertos fuera de tiempo", entero(t.abiertos_vencidos)),
         );
     }
+    renderIndicadoresTecnicos(container, data.indicadores);
 
     const chartsGrid = document.createElement("div");
     chartsGrid.className = "grid grid-2-even";
@@ -285,6 +286,29 @@ function renderInformeTecnico(data) {
     renderRankChart("equiposConFallas", "chart-equiposConFallas", objectFromList(data.equipos_con_mas_fallas, "equipo_id", "fallas"), entero, "danger");
     renderRankChart("repuestosMasUsados", "chart-repuestosMasUsados", objectFromList(data.repuestos_mas_usados, "descripcion", "cantidad"), entero, "accent");
     renderRankChart("costosTecnicosPorContrato", "chart-costosTecnicosPorContrato", data.costos_tecnicos_por_contrato || {}, moneda, "ok");
+}
+
+// Paso 18: indicadores técnicos de la sección 13.3.
+function renderIndicadoresTecnicos(container, ind) {
+    if (!ind) return;
+    const cp = ind.cumplimiento_preventivos || {};
+    container.append(
+        keyValue("Preventivos realizados", entero(ind.preventivos_realizados)),
+        keyValue("Cumplimiento de preventivos", cp.cumplimiento_porcentaje === null || cp.cumplimiento_porcentaje === undefined
+            ? "Sin preventivos programados" : `${porcentaje(cp.cumplimiento_porcentaje)} (${cp.cumplidos} de ${cp.programados})`),
+        keyValue("Equipos con fallas recurrentes", (ind.equipos_fallas_recurrentes || [])
+            .map((e) => `${e.serial || `#${e.equipo_id}`} (${e.correctivos})`).join(", ") || "Ninguno"),
+        keyValue("Clientes con mayor demanda técnica", (ind.clientes_mayor_demanda || [])
+            .map((c) => `${c.nombre || `#${c.cliente_id}`} (${c.total})`).join(", ") || "N/D"),
+        keyValue("Correctivos por cliente", (ind.correctivos_por_cliente || [])
+            .map((c) => `${c.nombre || `#${c.cliente_id}`} (${c.correctivos})`).join(", ") || "N/D"),
+    );
+    (ind.costo_tecnico_por_contrato || []).forEach((c) => {
+        container.appendChild(keyValue(
+            `Costo técnico contrato ${c.contrato_id ?? "sin contrato"}`,
+            `${moneda(c.costo_correctivos)} en correctivos · ${moneda(c.costos_registrados)} registrados en Costos`,
+        ));
+    });
 }
 
 function crearBloqueGrafica(container, key, titulo) {

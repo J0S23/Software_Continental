@@ -29,6 +29,7 @@ PERMISOS_CREAR_EDITAR = {
     "equipos_respaldo": {RolUsuario.SERVICIO_TECNICO},
     "lecturas": {RolUsuario.COORDINACION_RENTA, RolUsuario.SERVICIO_TECNICO},
     "servicios": {RolUsuario.SERVICIO_TECNICO},
+    "correctivos": {RolUsuario.SERVICIO_TECNICO},
     "mantenimientos_preventivos": {RolUsuario.SERVICIO_TECNICO},
     "repuestos": {RolUsuario.LOGISTICA_ALMACEN, RolUsuario.SERVICIO_TECNICO},
     "insumos": {RolUsuario.LOGISTICA_ALMACEN},

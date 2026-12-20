@@ -7,15 +7,12 @@
 # Las horas son corridas (de reloj). El horario de atencion del contrato es
 # texto libre, asi que todavia no se descuentan noches ni fines de semana.
 #
-# Se escribe sobre "casos" (cualquier objeto con fecha_solicitud, fecha_atencion,
-# fecha_solucion, contrato_id, equipo_id, estado_caso) para que siga sirviendo
-# cuando los correctivos pasen a su propia tabla (paso 18).
+# Los casos salen de la tabla de correctivos (paso 18).
 from datetime import datetime, timedelta
 
-from Modulos.enums import TipoMantenimiento
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.EquiposRepositorio import EquiposRepositorio
-from Persistencia.ServicioRepositorio import ServicioRepositorio
+from Persistencia.CorrectivosRepositorio import CorrectivosRepositorio
 
 # Las fechas y horas se digitan en hora de Colombia y se guardan tal cual (sin
 # zona). Colombia no cambia de hora en el ano, asi que basta un desfase fijo.
@@ -131,7 +128,7 @@ def resumir(tiempos):
 
 
 def correctivos():
-    return [s for s in ServicioRepositorio.obtener_todos() if s.mantenimiento == TipoMantenimiento.CORRECTIVO]
+    return CorrectivosRepositorio.obtener_todos()
 
 
 def tiempos_de_casos(casos, ahora=None):

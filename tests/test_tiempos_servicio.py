@@ -7,10 +7,10 @@ import pytest
 from passlib.context import CryptContext
 
 from errores import ErrorDeNegocio
-from Modulos.enums import EstadoAprobacion, RolUsuario, TipoMantenimiento
+from Modulos.enums import EstadoAprobacion, RolUsuario
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.EquiposRepositorio import EquiposRepositorio
-from Persistencia.ServicioRepositorio import ServicioRepositorio
+from Persistencia.CorrectivosRepositorio import CorrectivosRepositorio
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Servicio.Alertas import _alertas_tiempos_servicio
 from Servicio.Informes_mensuales import informe_tecnico
@@ -33,8 +33,8 @@ def _contrato(numero, **extra):
 
 
 def _correctivo(contrato_id=None, equipo_id=None, **fechas):
-    return ServicioRepositorio.agregar(
-        cliente_id=1, nombre_servicio="Correctivo", contrato_id=contrato_id, equipo_id=equipo_id,
+    return CorrectivosRepositorio.agregar(
+        cliente_id=1, contrato_id=contrato_id, equipo_id=equipo_id,
         falla_reportada="Atasco", prioridad="alta", estado_caso=fechas.pop("estado_caso", "abierto"), **fechas,
     )
 
@@ -59,8 +59,8 @@ def test_solucion_sin_atencion_toma_la_hora_de_solucion():
 def test_editar_valida_con_las_fechas_finales():
     caso = _correctivo(fecha_solicitud=datetime(2040, 5, 1, 8))
     with pytest.raises(ErrorDeNegocio):
-        ServicioRepositorio.actualizar(caso.id, fecha_atencion=datetime(2040, 4, 30, 8))
-    actualizado = ServicioRepositorio.actualizar(caso.id, fecha_atencion=datetime(2040, 5, 1, 9, 30))
+        CorrectivosRepositorio.actualizar(caso.id, fecha_atencion=datetime(2040, 4, 30, 8))
+    actualizado = CorrectivosRepositorio.actualizar(caso.id, fecha_atencion=datetime(2040, 5, 1, 9, 30))
     assert actualizado.fecha_atencion == datetime(2040, 5, 1, 9, 30)
 
 
@@ -141,7 +141,7 @@ def test_alerta_de_correctivo_sin_atender_fuera_de_tiempo():
     caso = _correctivo(contrato.id, fecha_solicitud=datetime(2020, 1, 1, 8))
     alertas = [a for a in _alertas_tiempos_servicio() if a["referencia_id"] == caso.id]
     assert [a["tipo"] for a in alertas] == ["respuesta_vencida"]
-    ServicioRepositorio.actualizar(caso.id, fecha_atencion=datetime(2020, 1, 1, 9))
+    CorrectivosRepositorio.actualizar(caso.id, fecha_atencion=datetime(2020, 1, 1, 9))
     alertas = [a for a in _alertas_tiempos_servicio() if a["referencia_id"] == caso.id]
     assert [a["tipo"] for a in alertas] == ["solucion_vencida"]
 
@@ -165,18 +165,18 @@ def test_api_correctivo_con_fecha_y_hora(client):
     )
     client.post("/auth/login", json={"email": "tecnico.sla@test.com", "contrasena": "Clave123!"})
     contrato = _contrato("SLA-API")
-    base = {"cliente_id": 1, "nombre_servicio": "Correctivo", "precio": 0, "contrato_id": contrato.id,
-            "fecha_solicitud": "2040-06-01T08:15", "fecha_atencion": "2040-06-01T10:45"}
+    base = {"equipo_id": 1, "cliente_id": 1, "contrato_id": contrato.id, "falla_reportada": "No enciende",
+            "prioridad": "alta", "fecha_solicitud": "2040-06-01T08:15", "fecha_atencion": "2040-06-01T10:45"}
 
-    creado = client.post("/api/servicios", json=base)
+    creado = client.post("/api/correctivos", json=base)
     assert creado.status_code == 200, creado.text
     assert creado.json()["registro"]["fecha_atencion"].startswith("2040-06-01T10:45")
-    caso = ServicioRepositorio.obtener_por_id(creado.json()["registro"]["id"])
-    assert caso.mantenimiento == TipoMantenimiento.CORRECTIVO
+    caso = CorrectivosRepositorio.obtener_por_id(creado.json()["registro"]["id"])
+    assert caso.estado_caso == "abierto"
 
     ficha = client.get(f"/api/contratos-detalle/{contrato.id}").json()
     assert ficha["cumplimiento_servicio"]["detalle"][0]["tiempo_respuesta_horas"] == 2.5
 
-    assert client.post("/api/servicios", json={**base, "fecha_atencion": "ayer"}).status_code == 400
-    al_reves = client.post("/api/servicios", json={**base, "fecha_atencion": "2040-06-01T07:00"})
+    assert client.post("/api/correctivos", json={**base, "fecha_atencion": "ayer"}).status_code == 400
+    al_reves = client.post("/api/correctivos", json={**base, "fecha_atencion": "2040-06-01T07:00"})
     assert al_reves.status_code == 400
