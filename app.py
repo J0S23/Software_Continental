@@ -35,6 +35,7 @@ from routers.contratos import router as contratos_router
 from routers.equipos import router as equipos_router
 from routers.lecturas import router as lecturas_router
 from routers.actas import router as actas_router
+from routers.costos import router as costos_router
 from errores import ErrorDeNegocio
 
 # Se importan solo para que SQLAlchemy registre estos modelos en Base.metadata
@@ -154,6 +155,7 @@ app.include_router(contratos_router)
 app.include_router(equipos_router)
 app.include_router(lecturas_router)
 app.include_router(actas_router)
+app.include_router(costos_router)
 app.include_router(datos.router)
 
 if __name__ == "__main__":

@@ -41,6 +41,8 @@ PERMISOS_CREAR_EDITAR = {
         RolUsuario.SERVICIO_TECNICO,
         RolUsuario.LOGISTICA_ALMACEN,
     },
+    # Costos estandar de la seccion 11.3 (paso 20).
+    "costos_estandar": {RolUsuario.SUBGERENCIA_FINANCIERA},
     "facturacion": {RolUsuario.FACTURACION, RolUsuario.SUBGERENCIA_FINANCIERA},
     "cartera": {RolUsuario.CARTERA, RolUsuario.SUBGERENCIA_FINANCIERA},
     "pagos": {RolUsuario.CARTERA, RolUsuario.FACTURACION, RolUsuario.SUBGERENCIA_FINANCIERA},
