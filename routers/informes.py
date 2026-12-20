@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 
 from routers.auth import get_current_user
+from Servicio.indicadores_tecnicos import indicadores_tecnicos
 from Servicio.Informes_mensuales import (
     informe_general,
     informe_por_cliente,
@@ -64,6 +65,9 @@ async def obtener_informe_cartera(periodo: str, empresa: Optional[str] = None, u
 @router.get("/api/informes/{periodo}/tecnico")
 async def obtener_informe_tecnico(periodo: str, usuario=Depends(get_current_user)):
     try:
-        return {"success": True, "informe": informe_tecnico(periodo)}
+        informe = informe_tecnico(periodo)
+        # Paso 18: indicadores tecnicos de la seccion 13.3.
+        informe["indicadores"] = indicadores_tecnicos(periodo)
+        return {"success": True, "informe": informe}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
