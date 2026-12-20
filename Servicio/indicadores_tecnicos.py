@@ -5,7 +5,7 @@
 #     contra el contrato: Servicio/tiempos_servicio.py);
 #   - equipos con fallas recurrentes;
 #   - clientes con mayor demanda tecnica;
-#   - costo tecnico por contrato.
+#   - costo tecnico por contrato (desde Costos; paso 20).
 # Solo calcula; no guarda nada. Lo expone /api/informes/{periodo}/tecnico.
 from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
@@ -13,10 +13,11 @@ from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
 from Servicio.Alertas import UMBRAL_FALLAS_RECURRENTES
 from Servicio.Informes_mensuales import TIPOS_COSTO_TECNICOS, _en_periodo, _parse_periodo
-from Servicio.reglas_correctivos import costo_total
 from Servicio.tiempos_servicio import correctivos, resumir, tiempos_de_casos
 
 TOP = 5
+# origen de la fila en Costos -> columna del desglose del costo tecnico.
+_DESGLOSE = {"correctivo": "correctivos", "equipo_respaldo": "respaldos", None: "registrados"}
 
 
 def _fecha_caso(caso):
@@ -77,16 +78,16 @@ def indicadores_tecnicos(periodo):
         key=lambda d: (-d["total"], d["cliente_id"]),
     )[:TOP]
 
-    # Costo tecnico por contrato. Dos fuentes que se muestran por separado para
-    # no sumar dos veces lo mismo: los costos digitados en cada correctivo y los
-    # costos tecnicos registrados en Costos (repuesto, mano de obra, desplazamiento).
+    # Costo tecnico por contrato (paso 20): una sola fuente, Costos. Los
+    # correctivos y los respaldos generan alli sus filas (Servicio/costos_automaticos.py),
+    # asi que el total no suma dos veces; el desglose dice de donde salio.
     costo_por_contrato = {}
-    for c in del_mes:
-        fila = costo_por_contrato.setdefault(c.contrato_id, {"costo_correctivos": 0, "costos_registrados": 0})
-        fila["costo_correctivos"] = round(fila["costo_correctivos"] + costo_total(c), 2)
     for costo in CostosRepositorio.obtener_por_periodo_y_tipos(periodo, TIPOS_COSTO_TECNICOS):
-        fila = costo_por_contrato.setdefault(costo.contrato_id, {"costo_correctivos": 0, "costos_registrados": 0})
-        fila["costos_registrados"] = round(fila["costos_registrados"] + (costo.valor_total or 0), 2)
+        fila = costo_por_contrato.setdefault(costo.contrato_id, {"total": 0, **dict.fromkeys(_DESGLOSE.values(), 0)})
+        clave = _DESGLOSE.get(costo.origen, "registrados")
+        valor = costo.valor_total or 0
+        fila[clave] = round(fila[clave] + valor, 2)
+        fila["total"] = round(fila["total"] + valor, 2)
 
     return {
         "periodo": periodo,
