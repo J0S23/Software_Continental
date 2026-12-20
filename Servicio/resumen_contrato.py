@@ -8,6 +8,7 @@ from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.SedesRepositorio import SedesRepositorio
 from Servicio.calculos_iva import calcular_iva
 from Servicio.reglas_contratos import CAMPOS_DETALLE, MONEDA, dias_para_vencer, meses_entre
+from Servicio.tiempos_servicio import cumplimiento_contrato
 
 CAMPOS_BASE = [
     "id", "numero_contrato", "cliente_id", "estado_contrato", "tipo_contrato", "forma_legalizacion",
@@ -85,4 +86,6 @@ def detalle_contrato(contrato_id, hoy=None):
         "valor_mensual": valor_mensual_contrato(contrato),
         "equipos": equipos,
         "cantidad_equipos": len(equipos),
+        # Paso 17: tiempos de respuesta/solucion comprometidos y como se han cumplido.
+        "cumplimiento_servicio": cumplimiento_contrato(contrato),
     }

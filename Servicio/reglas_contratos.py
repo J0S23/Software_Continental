@@ -64,6 +64,11 @@ def validar_y_completar(valores):
         if (valores.get(campo) or 0) < 0:
             raise ErrorDeNegocio(f"'{campo}' no puede ser negativo.")
 
+    # Seccion 6.4: la solucion no puede comprometerse antes que la respuesta.
+    respuesta, solucion = valores.get("tiempo_respuesta_horas"), valores.get("tiempo_solucion_horas")
+    if respuesta and solucion and solucion < respuesta:
+        raise ErrorDeNegocio("El tiempo de solucion comprometido no puede ser menor que el de respuesta.")
+
     inicio, fin = valores.get("fecha_inicio"), valores.get("fecha_fin")
     if inicio and fin and fin < inicio:
         raise ErrorDeNegocio("La fecha de finalizacion no puede ser anterior a la de inicio.")
