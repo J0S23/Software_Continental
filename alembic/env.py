@@ -1,10 +1,9 @@
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config
-from sqlalchemy import inspect, pool
+from sqlalchemy import pool
 
 from alembic import context
-from alembic.script import ScriptDirectory
 
 from base_de_datos import Base, URL_BASE_DATOS
 
@@ -95,31 +94,9 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        # Base completamente vacia (sin ninguna tabla, ni siquiera alembic_version):
-        # las migraciones de este repo parten de un esquema que ya existia, asi que
-        # no pueden construir la base desde cero. En ese caso se crean las tablas
-        # desde los modelos (igual que crear_tablas() al arrancar la app) y se marca
-        # la base como al dia (equivale a `alembic stamp head`). Con una base que ya
-        # tiene tablas, todo sigue igual: se aplican las migraciones pendientes.
-        base_vacia = not inspect(connection).get_table_names()
-        # inspect() abre una transaccion implicita (SQLAlchemy 2.0). Hay que
-        # cerrarla aqui: si queda abierta, Alembic cree que la transaccion es de
-        # otro, no hace COMMIT, y en Postgres las migraciones se deshacen al
-        # cerrar la conexion (el comando termina "bien" pero no aplica nada).
-        connection.commit()
-
-        if base_vacia:
-            Base.metadata.create_all(connection)
-            context.configure(connection=connection, target_metadata=target_metadata)
-            script = ScriptDirectory.from_config(config)
-            cabeza = script.get_current_head()
-            context.get_context().stamp(script, cabeza)
-            # COMMIT explicito: en SQLite (DDL no transaccional) Alembic no lo
-            # hace por su cuenta y la marca de version se perdia.
-            connection.commit()
-            print(f"Base vacia: tablas creadas desde los modelos y marcada en {cabeza}.")
-            return
-
+        # Paso 23: ya no hace falta crear las tablas desde los modelos cuando la
+        # base esta vacia. La migracion base (f6d9e4a7b58c) crea el esquema
+        # completo, asi que `alembic upgrade head` instala desde cero.
         context.configure(
             connection=connection, target_metadata=target_metadata
         )
