@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, String, Float, DateTime
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
 
 
 class TipoInsumo(Base):
@@ -11,7 +11,7 @@ class TipoInsumo(Base):
 
     El stock vive aqui (stock_disponible): cada entrega de toner lo descuenta
     y borrar la entrega lo devuelve. La tabla "insumos" (una fila por unidad)
-    sale del menu en este paso y se borra en el paso 23.
+    salio del menu en el paso 20 y se borro en el paso 23.
     """
 
     __tablename__ = "tipos_insumo"
@@ -27,8 +27,8 @@ class TipoInsumo(Base):
     tipo_consumible = Column(String, nullable=True)
     # negro | cyan | magenta | yellow | otro
     color = Column(String, nullable=True)
-    # Costo unitario (la columna se sigue llamando "precio"; se renombra en el paso 23).
-    precio = Column(Float, default=0)
+    # Costo unitario (se llamaba "precio" hasta el paso 23).
+    costo_unitario = Column(Dinero(), default=0)
     stock_disponible = Column(Float, nullable=True, default=0)
     # Por debajo de este valor sale la alerta "stock_bajo" (0 o vacio = sin alerta).
     stock_minimo = Column(Float, nullable=True, default=0)

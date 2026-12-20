@@ -22,9 +22,9 @@ class TiposInsumoRepositorio:
             raise ErrorDeNegocio(f"Ya existe un consumible con el codigo {codigo}.")
 
     @staticmethod
-    def agregar(nombre, precio=0, stock_minimo=0, sesion=None, **otros):
+    def agregar(nombre, costo_unitario=0, stock_minimo=0, sesion=None, **otros):
         valores = validar_consumible({
-            "nombre": nombre, "precio": precio or 0, "stock_minimo": stock_minimo or 0,
+            "nombre": nombre, "costo_unitario": costo_unitario or 0, "stock_minimo": stock_minimo or 0,
             "stock_disponible": otros.pop("stock_disponible", 0) or 0, **otros,
         })
         db = sesion if sesion is not None else SessionLocal()
