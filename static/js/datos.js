@@ -30,6 +30,12 @@ function getCamposActuales() {
     return state.configuracion[state.tipoActual] || [];
 }
 
+// Campos del formulario: sin los de solo lectura (los calcula el sistema y
+// solo se ven en la tabla; paso 20).
+function getCamposFormulario() {
+    return getCamposActuales().filter((campo) => !campo.solo_lectura);
+}
+
 function obtenerEtiqueta(campo) {
     return campo.etiqueta || campo.label || labelize(campo.nombre);
 }
@@ -57,7 +63,7 @@ function renderFormulario() {
     $("cancelEditBtn").hidden = !state.editingId;
     if (!state.tipoActual) return;
 
-    getCamposActuales().forEach((campo) => {
+    getCamposFormulario().forEach((campo) => {
         const label = document.createElement("label");
         label.className = "field";
         label.htmlFor = fieldId(campo.nombre);
@@ -108,7 +114,7 @@ async function guardarRegistro(event) {
     if (!state.tipoActual) return;
 
     const payload = {};
-    getCamposActuales().forEach((campo) => {
+    getCamposFormulario().forEach((campo) => {
         const control = $(fieldId(campo.nombre));
         payload[campo.nombre] = control ? control.value : "";
     });
@@ -319,6 +325,7 @@ function obtenerColumnasTabla() {
         "nombre", "numero_contrato", "numero_serie", "cliente_id", "contrato_id", "equipo_id",
         "periodo", "estado_cliente", "estado_contrato", "estado_equipo", "estado_factura", "estado_lectura", "estado",
         "monto", "total_facturado", "valor_total",
+        "referencia", "stock_disponible", "generado_desde",
     ];
 
     const columnas = [];
@@ -341,7 +348,7 @@ function appendCell(row, value, campo = null) {
 function editarRegistro(item) {
     state.editingId = item.id;
     renderFormulario();
-    getCamposActuales().forEach((campo) => {
+    getCamposFormulario().forEach((campo) => {
         const control = $(fieldId(campo.nombre));
         if (!control) return;
         const valor = valorParaControl(item[campo.nombre], campo);

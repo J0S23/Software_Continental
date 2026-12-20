@@ -16,6 +16,12 @@ def obtener_campos(configuracion):
     return configuracion.get("campos") or configuracion.get("fields") or []
 
 
+def obtener_campos_editables(configuracion):
+    """Campos que se reciben del formulario o del Excel: todos menos los
+    marcados solo_lectura (los calcula el sistema; paso 20)."""
+    return [c for c in obtener_campos(configuracion) if not c.get("solo_lectura")]
+
+
 def obtener_enumeraciones(configuracion):
     return configuracion.get("enumeraciones") or configuracion.get("enums") or {}
 
@@ -46,7 +52,7 @@ def normalizar_payload(configuracion, datos):
     valores = {}
     enumeraciones = obtener_enumeraciones(configuracion)
 
-    for configuracion_campo in obtener_campos(configuracion):
+    for configuracion_campo in obtener_campos_editables(configuracion):
         nombre_campo = configuracion_campo["nombre"]
         valor = datos.get(nombre_campo)
 
