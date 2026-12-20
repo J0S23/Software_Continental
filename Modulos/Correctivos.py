@@ -30,6 +30,9 @@ class Correctivo(Base):
     costo_repuestos = Column(Float, nullable=True, default=0)
     costo_mano_obra = Column(Float, nullable=True, default=0)
     costo_desplazamiento = Column(Float, nullable=True, default=0)
+    # Paso 20: ninguno | local | fuera_ciudad. Si no se digita el costo de
+    # desplazamiento, se toma el estandar segun este tipo (seccion 11.3).
+    tipo_desplazamiento = Column(String, nullable=True)
     requiere_respaldo = Column(Boolean, nullable=True)
     estado_final_equipo = Column(String, nullable=True)
     observaciones = Column(String, nullable=True)

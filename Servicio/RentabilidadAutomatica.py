@@ -9,10 +9,13 @@ from datetime import datetime
 from base_de_datos import SessionLocal
 from configuracion import MARGEN_ALTO, MARGEN_MINIMO
 from errores import ErrorDeNegocio
+from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
+from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.RentabilidadRepositorio import RentabilidadRepositorio
+from Servicio import costos_estandar
 from Servicio.calculos_iva import ingreso_sin_iva
 from Servicio.FacturacionAutomatica import calcular_facturacion
 from Servicio.filtro_empresa import ids_contratos_de_empresa, normalizar_empresa
@@ -77,6 +80,28 @@ def _paginas_producidas(contrato_id, periodo):
     }
 
 
+def _depreciacion_estimada(contrato_id, periodo, costos, estandar):
+    """Depreciacion del mes (secciones 11.1 y 11.3, paso 20) de los equipos que
+    estuvieron asignados al contrato en el periodo: la de cada equipo (valor de
+    adquisicion / vida util) o el estandar. Si ya hay costos de depreciacion
+    registrados para el contrato en el periodo, mandan esos y no se estima."""
+    if any(_nombre_tipo(c.tipo_costo) == "depreciacion" for c in costos):
+        return 0
+    try:
+        inicio, fin = _limites_periodo(periodo)
+    except ErrorDeNegocio:
+        return 0
+    equipos = {
+        a.equipo_id
+        for a in ContratoEquipoRepositorio.obtener_por_contrato(contrato_id, solo_activos=False)
+        if (a.fecha_instalacion is None or a.fecha_instalacion <= fin)
+        and (a.fecha_retiro is None or a.fecha_retiro >= inicio)
+    }
+    return round(sum(
+        costos_estandar.depreciacion_mensual(EquiposRepositorio.obtener_por_id(e), estandar) for e in equipos
+    ), 2)
+
+
 def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=None):
     """Ingreso sin IVA, costos por tipo, utilidad, margen, valores por pagina y
     clasificacion del contrato en el periodo. SIN guardar nada."""
@@ -86,10 +111,12 @@ def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=
         if getattr(f.estado_factura, "value", f.estado_factura) != "anulada"
     ]
     costos = CostosRepositorio.obtener_por_contrato(contrato_id, periodo)
+    estandar = costos_estandar.valores()
+    depreciacion_estimada = _depreciacion_estimada(contrato_id, periodo, costos, estandar)
 
     # Ingreso SIN IVA (formula 15.2): el IVA se le paga a la DIAN, no es utilidad.
     ingreso_total = round(sum(ingreso_sin_iva(f) for f in facturas), 2)
-    costo_total = round(sum(c.valor_total or 0 for c in costos), 2)
+    costo_total = round(sum(c.valor_total or 0 for c in costos) + depreciacion_estimada, 2)
     utilidad_bruta = round(ingreso_total - costo_total, 2)
     margen = round(utilidad_bruta / ingreso_total * 100, 2) if ingreso_total else 0
 
@@ -97,6 +124,8 @@ def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=
     for c in costos:
         clave = _nombre_tipo(c.tipo_costo)
         costos_por_tipo[clave] = round(costos_por_tipo.get(clave, 0) + (c.valor_total or 0), 2)
+    if depreciacion_estimada:
+        costos_por_tipo["depreciacion"] = depreciacion_estimada
 
     consumo = _paginas_producidas(contrato_id, periodo)
     paginas = consumo["total"]
@@ -124,6 +153,10 @@ def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=
         "paginas_adicionales_color": consumo["adicionales_color"],
         "ingreso_por_pagina": ingreso_por_pagina,
         "costo_por_pagina": costo_por_pagina,
+        # Paso 20: depreciacion que se estimo (0 si hay registrada o no aplica)
+        # y costo por pagina estandar como referencia (None si no se definio).
+        "depreciacion_estimada": depreciacion_estimada,
+        "costo_por_pagina_estandar": estandar.get("costo_por_pagina") or None,
         "clasificacion": clasificar(ingreso_total, utilidad_bruta, margen, minimo, alto),
         "total_facturas": len(facturas),
         "total_costos": len(costos),

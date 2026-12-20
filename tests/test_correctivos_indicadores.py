@@ -94,7 +94,8 @@ def test_indicadores_tecnicos_del_mes():
         "cliente_id": 901, "nombre": None, "correctivos": 3, "preventivos": 1, "total": 4,
     }
     costo = next(c for c in ind["costo_tecnico_por_contrato"] if c["contrato_id"] == 902)
-    assert costo == {"contrato_id": 902, "costo_correctivos": 30_000, "costos_registrados": 40_000}
+    # Paso 20: los correctivos generan sus filas en Costos; el total no duplica.
+    assert costo == {"contrato_id": 902, "total": 70_000, "correctivos": 30_000, "respaldos": 0, "registrados": 40_000}
 
 
 # --- API --------------------------------------------------------------------

@@ -11,12 +11,15 @@ ESTADOS_CASO = ["abierto", "en_proceso", "cerrado", "pendiente_repuesto", "pendi
 ESTADOS_FINALES_EQUIPO = [
     "operativo", "operativo_con_observaciones", "en_reparacion", "requiere_cambio", "fuera_de_servicio",
 ]
+# Paso 20: con el tipo de desplazamiento se toma el costo estandar (seccion 11.3).
+TIPOS_DESPLAZAMIENTO = ["ninguno", "local", "fuera_ciudad"]
 CAMPOS_COSTO = ("costo_repuestos", "costo_mano_obra", "costo_desplazamiento")
 _LISTAS = {
     "prioridad": PRIORIDADES,
     "medio_solicitud": MEDIOS_SOLICITUD,
     "estado_caso": ESTADOS_CASO,
     "estado_final_equipo": ESTADOS_FINALES_EQUIPO,
+    "tipo_desplazamiento": TIPOS_DESPLAZAMIENTO,
 }
 # Valor que deja la importacion de Excel en los textos que vienen vacios.
 _VACIOS = (None, "", "N.A")

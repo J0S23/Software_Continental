@@ -22,7 +22,7 @@ from openpyxl.styles import Font, PatternFill
 from catalogo_modelos import obtener_configuracion_tipo
 from Modulos.Permisos import verificar_permiso_escritura
 from routers.auth import get_current_user
-from servicios_datos import crear_registro, obtener_campos, obtener_enumeraciones, obtener_modelo, parsear_fecha_hora
+from servicios_datos import crear_registro, obtener_campos_editables, obtener_enumeraciones, obtener_modelo, parsear_fecha_hora
 
 router = APIRouter()
 
@@ -34,7 +34,8 @@ TIPOS_IMPORTABLES = {
     "clientes", "contactos_cliente", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
     "facturacion", "pagos", "compromisos_pago", "costos", "cartera", "rentabilidad",
     "mantenimientos_preventivos", "servicios", "correctivos", "equipos_respaldo",
-    "tipos_insumo", "insumos", "entregas_toner", "repuestos",
+    # "insumos" (una fila por unidad) salio en el paso 20: el stock vive en el catalogo de consumibles.
+    "tipos_insumo", "entregas_toner", "repuestos",
 }
 
 # Restringido a los 3 tipos que mas volumen de carga manual tienen. No se generaliza a "cualquier tipo del
@@ -98,7 +99,7 @@ def _normalizar_fila_importacion(configuracion, datos):
     valores = {}
     enumeraciones = obtener_enumeraciones(configuracion)
 
-    for configuracion_campo in obtener_campos(configuracion):
+    for configuracion_campo in obtener_campos_editables(configuracion):
         nombre_campo = configuracion_campo["nombre"]
         valor = datos.get(nombre_campo)
         tipo_campo = configuracion_campo.get("tipo", "text")
@@ -186,7 +187,7 @@ async def descargar_plantilla_importacion(tipo: str, usuario=Depends(get_current
     #adivinar como se llama cada columna. Las columnas se pueden dejar en blanco: ver_normalizar_fila_importacion para que pasa con cada tipo de campo.
     
     configuracion = _validar_tipo_importable(tipo)
-    campos = obtener_campos(configuracion)
+    campos = obtener_campos_editables(configuracion)
 
     wb = Workbook()
     hoja = wb.active
@@ -219,7 +220,7 @@ async def importar_desde_excel(tipo: str, archivo: UploadFile = File(...), usuar
     configuracion = _validar_tipo_importable(tipo)
     verificar_permiso_escritura(tipo, usuario)
     modelo = obtener_modelo(configuracion)
-    campos = obtener_campos(configuracion)
+    campos = obtener_campos_editables(configuracion)
     campos_por_nombre = {c["nombre"]: c for c in campos}
 
     contenido = await archivo.read()

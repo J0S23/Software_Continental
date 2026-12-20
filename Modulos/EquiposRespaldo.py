@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Boolean, Column, Integer, String, Float, DateTime
 from datetime import datetime
 from base_de_datos import Base, engine
 
@@ -25,6 +25,10 @@ class EquipoRespaldo(Base):
     # Equipos.estado_equipo, via EquiposRepositorio). Valores: "activo" | "devuelto"
     estado_asignacion = Column(String, default="activo")
     costo_asociado = Column(Float, default=0)
+    # Paso 20: True si costo_asociado lo calculo el sistema (depreciacion del
+    # equipo de respaldo prorrateada por dias); se recalcula al editar o al
+    # finalizar. False si lo digito alguien: no se toca.
+    costo_estimado = Column(Boolean, nullable=True, default=False)
     observaciones = Column(String, nullable=True)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 

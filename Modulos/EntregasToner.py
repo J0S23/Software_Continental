@@ -4,7 +4,12 @@ from base_de_datos import Base, engine
 
 
 class EntregaToner(Base):
-    
+    """Entrega de toner o consumible (seccion 12.2). Al guardarla
+    (Persistencia/EntregasTonerRepositorio.py) se descuenta el stock del
+    catalogo y se genera su costo en Costos (Servicio/costos_automaticos.py).
+    serial, referencia y fecha_entrega_anterior se llenan solos (paso 20) y
+    quedan como foto del momento de la entrega."""
+
     __tablename__ = "entregas_toner"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -14,6 +19,9 @@ class EntregaToner(Base):
     contrato_id = Column(Integer, nullable=True)
     equipo_id = Column(Integer)
     tipo_insumo_id = Column(Integer)
+    serial = Column(String, nullable=True)
+    referencia = Column(String, nullable=True)
+    fecha_entrega_anterior = Column(DateTime, nullable=True)
     cantidad = Column(Float, default=1)
     costo_unitario = Column(Float, default=0)
     costo_total = Column(Float, default=0)

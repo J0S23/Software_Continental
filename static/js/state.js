@@ -31,7 +31,7 @@ const IMPORTABLE_TYPES = new Set([
     "clientes", "contactos_cliente", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
     "facturacion", "pagos", "compromisos_pago", "costos", "cartera", "rentabilidad",
     "mantenimientos_preventivos", "servicios", "correctivos", "equipos_respaldo",
-    "tipos_insumo", "insumos", "entregas_toner", "repuestos",
+    "tipos_insumo", "entregas_toner", "repuestos",
 ]);
 
 const TIPOS_SOLO_ADMIN_ESCRITURA = new Set(["usuarios"]);
@@ -55,6 +55,7 @@ const PERMISOS_CREAR_EDITAR = {
     tipos_insumo: ["Logística / almacén"],
     entregas_toner: ["Logística / almacén", "Servicio técnico"],
     costos: ["Subgerencia financiera", "Servicio técnico", "Logística / almacén"],
+    costos_estandar: ["Subgerencia financiera"],
     facturacion: ["Facturación", "Subgerencia financiera"],
     cartera: ["Cartera", "Subgerencia financiera"],
     pagos: ["Cartera", "Facturación", "Subgerencia financiera"],
@@ -89,9 +90,9 @@ function vistaPermitida(view) {
 // menú, pero comparten la misma plantilla de "workspace" (#view-datos).
 const DATA_GROUP_VIEWS = [
     { view: "base_comercial", title: "Base comercial", eyebrow: "Clientes y contratos", keys: ["clientes", "contactos_cliente", "sedes", "contratos", "contrato_equipos", "equipos"] },
-    { view: "operacion_mensual", title: "Operación mensual", eyebrow: "Lecturas y facturación", keys: ["lecturas", "facturacion", "pagos", "compromisos_pago", "costos", "rentabilidad"] },
+    { view: "operacion_mensual", title: "Operación mensual", eyebrow: "Lecturas y facturación", keys: ["lecturas", "facturacion", "pagos", "compromisos_pago", "costos", "costos_estandar", "rentabilidad"] },
     { view: "servicio_tecnico", title: "Servicio técnico", eyebrow: "Mantenimiento y soporte", keys: ["actas", "correctivos", "servicios", "mantenimientos_preventivos", "equipos_respaldo"] },
-    { view: "inventario", title: "Inventario", eyebrow: "Insumos y repuestos", keys: ["tipos_insumo", "insumos", "entregas_toner", "repuestos"] },
+    { view: "inventario", title: "Inventario", eyebrow: "Consumibles y repuestos", keys: ["tipos_insumo", "entregas_toner", "repuestos"] },
 ];
 
 const VIEW_META = {

@@ -14,6 +14,7 @@ from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
 from Persistencia.CambiosRetiroRepositorio import CambiosRetiroRepositorio
 from Persistencia.ActasRepositorio import ActasRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
+from Persistencia.CostosEstandarRepositorio import CLAVES_COSTO_ESTANDAR, CostosEstandarRepositorio
 from Persistencia.EquiposRespaldoRepositorio import EquiposRespaldoRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
@@ -64,6 +65,13 @@ from Servicio.reglas_correctivos import (
     ESTADOS_FINALES_EQUIPO,
     MEDIOS_SOLICITUD,
     PRIORIDADES as PRIORIDADES_CORRECTIVO,
+    TIPOS_DESPLAZAMIENTO,
+)
+from Servicio.reglas_consumibles import (
+    COLORES_CONSUMIBLE,
+    ESTADOS_CONSUMIBLE,
+    MOTIVOS_ENTREGA,
+    TIPOS_CONSUMIBLE,
 )
 from Servicio.reglas_lecturas import (
     ESTADOS_MANUALES as ESTADOS_LECTURA_MANUALES,
@@ -76,16 +84,20 @@ CONDICIONES_PAGO = ["Contado", "Credito 15 dias", "Credito 30 dias", "Credito 45
 ESTADOS_CARTERA_CLIENTE = ["Al dia", "Vencido", "Suspendido", "En acuerdo de pago"]
 
 
-def campo(nombre, etiqueta, tipo="text", opciones=None, requerido=True):
+def campo(nombre, etiqueta, tipo="text", opciones=None, requerido=True, solo_lectura=False):
     # Describe un campo de formulario: lo usa tanto el frontend (para renderizar
     # el input) como servicios_datos.normalizar_payload (para validar/convertir).
+    # solo_lectura (paso 20): se muestra en la tabla y en la exportacion pero no
+    # sale en el formulario ni en la importacion; lo calcula el sistema.
     configuracion = {
         "nombre": nombre,
         "etiqueta": etiqueta,
         "label": etiqueta,
         "tipo": tipo,
-        "requerido": requerido,
+        "requerido": False if solo_lectura else requerido,
     }
+    if solo_lectura:
+        configuracion["solo_lectura"] = True
 
     if opciones:
         configuracion["opciones"] = opciones
@@ -219,6 +231,8 @@ CATALOGO_DATOS = {
         ],
     },
     "insumos": {
+        # Paso 20: sale del menu y de la importacion; el stock vive en el
+        # catalogo de consumibles (tipos_insumo.stock_disponible). Se borra en el paso 23.
         "etiqueta": "Insumos",
         "modelo": InsumosRepositorio,
         "campos": [
@@ -228,12 +242,35 @@ CATALOGO_DATOS = {
         ],
     },
     "tipos_insumo": {
-        "etiqueta": "Tipos de insumo",
+        # Catalogo de consumibles (seccion 12.1, paso 20). Las entregas de toner
+        # descuentan stock_disponible; el estado pasa solo a agotado/activo.
+        "etiqueta": "Consumibles",
         "modelo": TiposInsumoRepositorio,
         "campos": [
-            campo("nombre", "Nombre"),
-            campo("precio", "Precio", "number"),
+            campo("codigo", "Codigo del consumible", requerido=False),
+            campo("nombre", "Nombre o descripcion"),
+            campo("referencia", "Referencia"),
+            campo("marca", "Marca", requerido=False),
+            campo("modelos_compatibles", "Compatible con modelos (separados por coma; vacio = cualquiera)", requerido=False),
+            campo("tipo_consumible", "Tipo", "select", TIPOS_CONSUMIBLE),
+            campo("color", "Color", "select", COLORES_CONSUMIBLE, requerido=False),
+            campo("precio", "Costo unitario", "number"),
+            campo("stock_disponible", "Stock disponible", "number", requerido=False),
             campo("stock_minimo", "Stock minimo", "number", requerido=False),
+            campo("proveedor", "Proveedor", requerido=False),
+            campo("estado", "Estado (vacio = segun stock)", "select", ESTADOS_CONSUMIBLE, requerido=False),
+        ],
+    },
+    "costos_estandar": {
+        # Seccion 11.3 (paso 20): valores que se usan cuando un costo no se digita.
+        "etiqueta": "Costos estandar",
+        "modelo": CostosEstandarRepositorio,
+        "campos": [
+            campo("clave", "Costo estandar", "select", list(CLAVES_COSTO_ESTANDAR)),
+            campo("valor", "Valor", "number"),
+            campo("descripcion", "Descripcion", solo_lectura=True),
+            campo("unidad", "Unidad", solo_lectura=True),
+            campo("observaciones", "Observaciones", requerido=False),
         ],
     },
     "contratos": {
@@ -367,8 +404,9 @@ CATALOGO_DATOS = {
             campo("actividad_realizada", "Actividad realizada", requerido=False),
             campo("repuestos_utilizados", "Repuestos utilizados", requerido=False),
             campo("costo_repuestos", "Costo de repuestos", "number", requerido=False),
-            campo("costo_mano_obra", "Costo de mano de obra", "number", requerido=False),
-            campo("costo_desplazamiento", "Costo de desplazamiento", "number", requerido=False),
+            campo("costo_mano_obra", "Costo de mano de obra (vacio = visita tecnica estandar)", "number", requerido=False),
+            campo("tipo_desplazamiento", "Tipo de desplazamiento", "select", TIPOS_DESPLAZAMIENTO, requerido=False),
+            campo("costo_desplazamiento", "Costo de desplazamiento (vacio = estandar segun tipo)", "number", requerido=False),
             campo("requiere_respaldo", "Requiere equipo de respaldo", "boolean", ["Si", "No"], requerido=False),
             campo("estado_final_equipo", "Estado final del equipo", "select", ESTADOS_FINALES_EQUIPO, requerido=False),
             campo("estado_caso", "Estado del caso (vacio = abierto)", "select", ESTADOS_CASO, requerido=False),
@@ -416,6 +454,8 @@ CATALOGO_DATOS = {
             campo("responsable", "Responsable"),
             campo("soporte", "Soporte o documento asociado", requerido=False),
             campo("observaciones", "Observaciones", requerido=False),
+            # Paso 20: los costos de entregas, correctivos y respaldos se generan solos.
+            campo("generado_desde", "Generado desde", solo_lectura=True),
         ],
         "enumeraciones": {
             "tipo_costo": TipoCosto,
@@ -486,21 +526,23 @@ CATALOGO_DATOS = {
         "campos": [
             campo("fecha_entrega", "Fecha de entrega", "date", requerido=False),
             campo("periodo", "Periodo (MM-YYYY)", requerido=False),
-            campo("cliente_id", "Cliente", "number"),
-            campo("contrato_id", "Contrato", "number", requerido=False),
+            campo("cliente_id", "Cliente (vacio = el del equipo)", "number", requerido=False),
+            campo("contrato_id", "Contrato (vacio = el del equipo)", "number", requerido=False),
             campo("equipo_id", "Equipo", "number"),
-            campo("tipo_insumo_id", "Consumible entregado", "number"),
+            campo("tipo_insumo_id", "Consumible entregado (id del catalogo)", "number"),
+            campo("serial", "Serial", solo_lectura=True),
+            campo("referencia", "Referencia", solo_lectura=True),
             campo("cantidad", "Cantidad", "number"),
-            campo("costo_unitario", "Costo unitario", "number", requerido=False),
-            campo("costo_total", "Costo total", "number", requerido=False),
+            campo("costo_unitario", "Costo unitario (vacio = el del catalogo)", "number", requerido=False),
+            campo("costo_total", "Costo total (vacio = cantidad x unitario)", "number", requerido=False),
             campo("persona_entrega", "Persona que entrega"),
             campo("persona_recibe", "Persona que recibe", requerido=False),
-            campo("motivo", "Motivo de entrega", "select",
-                  ["programada", "agotado", "correctivo", "respaldo", "otro"], requerido=False),
+            campo("motivo", "Motivo de entrega", "select", MOTIVOS_ENTREGA, requerido=False),
             campo("contador_bn", "Contador B/N al momento", "number", requerido=False),
             campo("contador_color", "Contador color al momento", "number", requerido=False),
             campo("observaciones", "Observaciones", requerido=False),
             campo("evidencia_recibido", "Evidencia (ruta/URL)", requerido=False),
+            campo("fecha_entrega_anterior", "Ultima entrega anterior", "date", solo_lectura=True),
         ],
     },
     "facturacion": {
@@ -604,7 +646,7 @@ CATALOGO_DATOS = {
         campo("tecnico_responsable", "Tecnico responsable"),
         campo("contador_inicial_respaldo", "Contador inicial", "number", requerido=False),
         campo("fecha_estimada_retiro", "Fecha estimada de retiro", "date", requerido=False),
-        campo("costo_asociado", "Costo asociado", "number", requerido=False),
+        campo("costo_asociado", "Costo asociado (vacio = depreciacion estimada)", "number", requerido=False),
         campo("observaciones", "Observaciones", requerido=False),
     ],
 },

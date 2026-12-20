@@ -18,7 +18,6 @@ from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
 from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
 from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
-from Persistencia.InsumosRepositorio import InsumosRepositorio
 from Servicio.cartera_calculada import cartera_por_cliente, cartera_por_factura
 from Servicio.compromisos_pago import INCUMPLIDO, compromisos_evaluados
 from Servicio.tiempos_servicio import correctivos, tiempos_de_casos
@@ -437,26 +436,24 @@ def _alertas_mantenimiento_preventivo(hoy):
     return alertas
 
 def _alertas_stock():
-    #Stock bajo de consumibles compara las unidades de Insumo en estado 'disponible' contra TipoInsumo.stock_minimo. Un tipo sin
-    #stock_minimo definido (None o 0) no genera alerta, porque no hay con quecomparar -- no se asume un minimo arbitrario.
+    #Stock bajo de consumibles (seccion 12.3): compara el stock del catalogo (TipoInsumo.stock_disponible, paso 20) contra su
+    #stock_minimo. Un consumible sin minimo (None o 0) o descontinuado no genera alerta: no hay con que comparar o ya no se repone.
     alertas = []
-    tipos = TiposInsumoRepositorio.obtener_todos()
-    disponibles_por_tipo = InsumosRepositorio.contar_disponibles_agrupado()
-
-    for tipo in tipos:
+    for tipo in TiposInsumoRepositorio.obtener_todos():
         minimo = tipo.stock_minimo or 0
-        if minimo <= 0:
+        if minimo <= 0 or (tipo.estado or "") == "descontinuado":
             continue
 
-        disponible = disponibles_por_tipo.get(tipo.id, 0)
+        disponible = tipo.stock_disponible or 0
         if disponible >= minimo:
             continue
 
-        nivel = "critico" if disponible == 0 else "advertencia"
+        nivel = "critico" if disponible <= 0 else "advertencia"
+        referencia = f" ({tipo.referencia})" if tipo.referencia else ""
         alertas.append(_alerta(
             "stock_bajo", nivel,
-            f"El consumible '{tipo.nombre}' tiene {disponible} unidad(es) disponible(s) "
-            f"(minimo definido: {int(minimo)}).",
+            f"El consumible '{tipo.nombre}'{referencia} tiene {disponible:g} unidad(es) disponible(s) "
+            f"(minimo definido: {minimo:g}).",
             tipo.id,
         ))
 
