@@ -155,7 +155,8 @@ def test_api_contrato_completo(client):
     client.post("/auth/login", json={"email": "comercial.contratos@test.com", "contrasena": "Clave123!"})
 
     base = {
-        "numero_contrato": "CT-API", "cliente_id": 1, "estado_contrato": "activo",
+        # Paso 22: el comercial no puede dejarlo activo; lo deja en aprobacion.
+        "numero_contrato": "CT-API", "cliente_id": 1, "estado_contrato": "en_aprobacion",
         "tipo_contrato": "outsourcing", "forma_legalizacion": "orden_de_compra",
         "fecha_inicio": "2038-01-01", "fecha_fin": "2038-06-30", "valor_mensual_base": 500000,
         "paginas_bn_incluidas": 1000, "paginas_color_incluidas": 0,

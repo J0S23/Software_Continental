@@ -146,10 +146,12 @@ def test_api_calcular_mes_respeta_permisos(client):
     # Un solo login: /auth/login tiene limite de 10 intentos por minuto y la
     # suite completa ya hace varios.
     _contrato("R-5", "08-2033", costos={TipoCosto.TONER: 10000})
-    _login(client, "tecnico.rentabilidad@test.com", RolUsuario.SERVICIO_TECNICO)
+    # Paso 22: leer rentabilidad es de roles gerenciales; Gerencia lee pero
+    # no calcula (escribir es de Subgerencia financiera).
+    _login(client, "gerencia.rentabilidad@test.com", RolUsuario.GERENCIA)
 
     previo = client.get("/api/rentabilidad-calculada/08-2033")
-    assert previo.status_code == 200  # leer: cualquier usuario logueado
+    assert previo.status_code == 200
     assert previo.json()["resumen"]["por_clasificacion"]["alta"] >= 1
     assert client.post("/api/rentabilidad-calculada/08-2033", json={}).status_code == 403
     assert client.get("/api/rentabilidad-calculada/13-2033").status_code == 400  # periodo invalido
