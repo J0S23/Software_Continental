@@ -67,6 +67,7 @@ function bindStaticEvents() {
     bind("calcularRentabilidadBtn", "click", calcularRentabilidadMes);
 
     bind("loadReportsBtn", "click", cargarInformes);
+    bind("rankingAlcance", "change", () => cargarRankings().catch((error) => mostrarToast(error.message, "error")));
     bind("loadClientReportBtn", "click", cargarInformeCliente);
     bind("loadEquipoReportBtn", "click", cargarInformeEquipo);
     bind("loadContratoDetailBtn", "click", cargarFichaContrato);
