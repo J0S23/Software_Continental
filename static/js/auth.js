@@ -20,7 +20,7 @@ function cambiarTabAuth(tab) {
 async function verificarSesion() {
     try {
         const data = await apiJson("/auth/me");
-        await mostrarApp(data.usuario);
+        await mostrarApp(data.usuario, data.permisos);
     } catch (error) {
         mostrarAuth();
     }
@@ -38,7 +38,7 @@ async function iniciarSesion(event) {
             method: "POST",
             body: JSON.stringify({ email, contrasena }),
         });
-        await mostrarApp({ email: data.email, rol: data.rol });
+        await mostrarApp({ email: data.email, rol: data.rol }, data.permisos);
         mostrarToast("Sesión iniciada", "success");
     } catch (error) {
         setAuthMessage(error.message, true);
@@ -71,6 +71,7 @@ async function cerrarSesion(callApi = true) {
         await apiJson("/auth/logout", { method: "POST" }).catch(() => null);
     }
     state.usuario = null;
+    state.permisos = null;
     mostrarAuth();
 }
 
@@ -89,16 +90,19 @@ function setAuthMessage(message, isError = false) {
     box.classList.toggle("is-error", Boolean(isError));
 }
 
-async function mostrarApp(usuario) {
+async function mostrarApp(usuario, permisos = null) {
     state.usuario = usuario;
+    state.permisos = permisos || null;
     $("authScreen").hidden = true;
     $("appShell").hidden = false;
     $("userRoleLabel").textContent = usuario.rol || "Rol";
     $("userEmailLabel").textContent = usuario.email || "";
 
-    aplicarPermisosRol();
     await cargarConfiguracionInicial();
-    cambiarVista(vistaPermitida(state.currentView) ? state.currentView : "dashboard");
+    aplicarPermisosRol();
+    // Paso 22: si la vista actual no esta permitida (ej. Visión general para
+    // Servicio técnico) se abre la primera que si lo este.
+    cambiarVista(vistaPermitida(state.currentView) ? state.currentView : primeraVistaPermitida());
 }
 
 function aplicarPermisosRol() {

@@ -36,7 +36,7 @@ class EstadoAlertaRequest(BaseModel):
 
 @router.get("/api/alertas")
 async def obtener_alertas(incluir_descartadas: bool = False, usuario=Depends(get_current_user)):
-    return generar_alertas(incluir_descartadas=incluir_descartadas)
+    return generar_alertas(incluir_descartadas=incluir_descartadas, usuario=usuario)
 
 
 @router.post("/api/alertas/estado")

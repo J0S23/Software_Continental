@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from Modulos.Permisos import verificar_permiso_escritura
+from Modulos.Permisos import verificar_permiso_escritura, verificar_permiso_lectura
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from routers.auth import get_current_user
 from Servicio.RentabilidadAutomatica import calcular_mes, calcular_rentabilidad
@@ -30,6 +30,7 @@ async def previsualizar_rentabilidad_mes(
     usuario=Depends(get_current_user),
 ):
     """Rentabilidad de todos los contratos del periodo, SIN guardar."""
+    verificar_permiso_lectura("rentabilidad", usuario)
     return {"success": True, **calcular_mes(periodo, margen_minimo=margen_minimo, margen_alto=margen_alto)}
 
 
@@ -63,6 +64,7 @@ async def rentabilidad_de_contrato(
     usuario=Depends(get_current_user),
 ):
     """Detalle de un contrato: desglose por tipo de costo y valores por pagina."""
+    verificar_permiso_lectura("rentabilidad", usuario)
     if not ContratosRepositorio.obtener_por_id(contrato_id):
         raise HTTPException(status_code=404, detail="El contrato no existe")
     return {"success": True, **calcular_rentabilidad(contrato_id, periodo, margen_minimo, margen_alto)}

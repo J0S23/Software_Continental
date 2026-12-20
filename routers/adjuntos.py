@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from catalogo_modelos import obtener_tipos
 from configuracion import RUTA_ADJUNTOS
 from Persistencia.AdjuntosRepositorio import AdjuntosRepositorio
+from Modulos.Permisos import verificar_permiso_escritura, verificar_permiso_lectura
 from routers.auth import get_current_user, requerir_administrador
 
 router = APIRouter()
@@ -53,6 +54,9 @@ async def subir_adjunto(
     #Sube un archivo y crea su registro de Adjuntos. tipo_entidad debe ser una de las claves de catalogo_modelos.CATALOGO_DATOS (clientes, equipos,
     #contratos, lecturas, facturacion, etc), para poder despues listarlo con GET /api/adjuntos?tipo_entidad=...&entidad_id=...
     tipos_validos = obtener_tipos()
+    if tipo_entidad in tipos_validos:
+        # Paso 22: adjunta quien puede crear o editar ese tipo de registro.
+        verificar_permiso_escritura(tipo_entidad, usuario)
     if tipo_entidad not in tipos_validos:
         opciones = ", ".join(sorted(tipos_validos.keys()))
         raise HTTPException(
@@ -97,6 +101,7 @@ async def subir_adjunto(
 
 @router.get("/api/adjuntos")
 async def listar_adjuntos(tipo_entidad: str, entidad_id: int, usuario=Depends(get_current_user)):
+    verificar_permiso_lectura(tipo_entidad, usuario)
     adjuntos = AdjuntosRepositorio.obtener_por_entidad(tipo_entidad, entidad_id)
     return {"success": True, "adjuntos": [_serializar(a) for a in adjuntos]}
 
@@ -106,6 +111,7 @@ async def descargar_adjunto(adjunto_id: int, usuario=Depends(get_current_user)):
     adjunto = AdjuntosRepositorio.obtener_por_id(adjunto_id)
     if not adjunto:
         raise HTTPException(status_code=404, detail="Adjunto no encontrado")
+    verificar_permiso_lectura(adjunto.tipo_entidad, usuario)
 
     ruta_archivo = RUTA_ADJUNTOS / adjunto.nombre_archivo
     if not ruta_archivo.exists():

@@ -27,6 +27,7 @@ from reportlab.platypus import (
 )
 
 from catalogo_modelos import obtener_configuracion_tipo
+from Modulos.Permisos import verificar_permiso_exportar, verificar_permiso_informes
 from routers.auth import get_current_user
 from servicios_datos import listar_registros, obtener_campos, obtener_modelo, serializar
 from Servicio.comparativos import comparativo, rankings
@@ -279,6 +280,8 @@ def _filas_tiempos_servicio(datos, vacio):
 
 @router.get("/api/informes/{periodo}/pdf")
 async def exportar_informe_general_pdf(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
+    verificar_permiso_informes(usuario)
     try:
         datos = informe_general(periodo, empresa)
     except ValueError as exc:
@@ -294,6 +297,8 @@ async def exportar_informe_general_pdf(periodo: str, empresa: Optional[str] = No
 
 @router.get("/api/informes/{periodo}/cliente/{cliente_id}/pdf")
 async def exportar_informe_cliente_pdf(periodo: str, cliente_id: int, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
+    verificar_permiso_informes(usuario)
     try:
         datos = informe_por_cliente(periodo, cliente_id)
     except ValueError as exc:
@@ -312,6 +317,7 @@ async def exportar_informe_cliente_pdf(periodo: str, cliente_id: int, usuario=De
 
 @router.get("/api/informes/{periodo}/equipo/{equipo_id}/pdf")
 async def exportar_informe_equipo_pdf(periodo: str, equipo_id: int, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
     try:
         datos = informe_por_equipo(periodo, equipo_id)
     except ValueError as exc:
@@ -330,6 +336,8 @@ async def exportar_informe_equipo_pdf(periodo: str, equipo_id: int, usuario=Depe
 
 @router.get("/api/informes/{periodo}/cartera/pdf")
 async def exportar_informe_cartera_pdf(periodo: str, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
+    verificar_permiso_informes(usuario)
     try:
         datos = informe_cartera(periodo)
     except ValueError as exc:
@@ -345,6 +353,7 @@ async def exportar_informe_cartera_pdf(periodo: str, usuario=Depends(get_current
 
 @router.get("/api/informes/{periodo}/tecnico/pdf")
 async def exportar_informe_tecnico_pdf(periodo: str, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
     try:
         datos = informe_tecnico(periodo)
     except ValueError as exc:
@@ -412,6 +421,8 @@ def _streaming_excel(buffer, nombre_archivo):
 
 @router.get("/api/informes/{periodo}/excel")
 async def exportar_informe_general_excel(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
+    verificar_permiso_informes(usuario)
     try:
         datos = informe_general(periodo, empresa)
     except ValueError as exc:
@@ -456,6 +467,8 @@ async def exportar_informe_general_excel(periodo: str, empresa: Optional[str] = 
 
 @router.get("/api/informes/{periodo}/cliente/{cliente_id}/excel")
 async def exportar_informe_cliente_excel(periodo: str, cliente_id: int, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
+    verificar_permiso_informes(usuario)
     try:
         datos = informe_por_cliente(periodo, cliente_id)
     except ValueError as exc:
@@ -484,6 +497,7 @@ async def exportar_informe_cliente_excel(periodo: str, cliente_id: int, usuario=
 
 @router.get("/api/informes/{periodo}/equipo/{equipo_id}/excel")
 async def exportar_informe_equipo_excel(periodo: str, equipo_id: int, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
     try:
         datos = informe_por_equipo(periodo, equipo_id)
     except ValueError as exc:
@@ -510,6 +524,8 @@ async def exportar_informe_equipo_excel(periodo: str, equipo_id: int, usuario=De
 
 @router.get("/api/informes/{periodo}/cartera/excel")
 async def exportar_informe_cartera_excel(periodo: str, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
+    verificar_permiso_informes(usuario)
     try:
         datos = informe_cartera(periodo)
     except ValueError as exc:
@@ -530,6 +546,7 @@ async def exportar_informe_cartera_excel(periodo: str, usuario=Depends(get_curre
 
 @router.get("/api/informes/{periodo}/tecnico/excel")
 async def exportar_informe_tecnico_excel(periodo: str, usuario=Depends(get_current_user)):
+    verificar_permiso_exportar(usuario)
     try:
         datos = informe_tecnico(periodo)
     except ValueError as exc:
@@ -626,6 +643,8 @@ def _datos_comparativo(periodo, empresa, alcance):
 async def exportar_comparativo_pdf(
     periodo: str, empresa: Optional[str] = None, alcance: str = "mes", usuario=Depends(get_current_user),
 ):
+    verificar_permiso_exportar(usuario)
+    verificar_permiso_informes(usuario)
     datos, ranking = _datos_comparativo(periodo, empresa, alcance)
     buffer, doc = _doc_base()
     estilos = getSampleStyleSheet()
@@ -661,6 +680,8 @@ async def exportar_comparativo_pdf(
 async def exportar_comparativo_excel(
     periodo: str, empresa: Optional[str] = None, alcance: str = "mes", usuario=Depends(get_current_user),
 ):
+    verificar_permiso_exportar(usuario)
+    verificar_permiso_informes(usuario)
     datos, ranking = _datos_comparativo(periodo, empresa, alcance)
     wb = Workbook()
     _excel_hoja_tabla(wb, "Comparativo", [
@@ -683,6 +704,7 @@ async def exportar_base_completa_excel(tipo: str, usuario=Depends(get_current_us
     'descargar base de clientes/contratos/lecturas', y ahora tambien
     rentabilidad, ver catalogo_modelos.py). No requiere logica especifica por
     modulo: usa la misma capa generica que ya usa el CRUD de routers/datos.py."""
+    verificar_permiso_exportar(usuario, tipo)
     configuracion = obtener_configuracion_tipo(tipo)
     modelo = obtener_modelo(configuracion)
     campos = obtener_campos(configuracion)

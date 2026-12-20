@@ -5,6 +5,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from Modulos.Permisos import verificar_permiso_informes
 from routers.auth import get_current_user
 from Servicio.comparativos import comparativo, rankings
 from Servicio.indicadores_tecnicos import indicadores_tecnicos
@@ -20,6 +21,7 @@ router = APIRouter()
 
 @router.get("/api/informes/{periodo}")
 async def obtener_informe_general(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
+    verificar_permiso_informes(usuario)
     # empresa (opcional): filtra lo financiero por empresa facturadora.
     try:
         return {"success": True, "informe": informe_general(periodo, empresa)}
@@ -29,6 +31,7 @@ async def obtener_informe_general(periodo: str, empresa: Optional[str] = None, u
 
 @router.get("/api/informes/{periodo}/cliente/{cliente_id}")
 async def obtener_informe_cliente(periodo: str, cliente_id: int, usuario=Depends(get_current_user)):
+    verificar_permiso_informes(usuario)
     try:
         datos = informe_por_cliente(periodo, cliente_id)
     except ValueError as exc:
@@ -57,6 +60,7 @@ async def obtener_informe_equipo(periodo: str, equipo_id: int, usuario=Depends(g
 
 @router.get("/api/informes/{periodo}/cartera")
 async def obtener_informe_cartera(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
+    verificar_permiso_informes(usuario)
     try:
         return {"success": True, "informe": informe_cartera(periodo, empresa)}
     except ValueError as exc:
@@ -75,6 +79,7 @@ async def obtener_informe_tecnico(periodo: str, usuario=Depends(get_current_user
 
 @router.get("/api/informes/{periodo}/comparativo")
 async def obtener_comparativo(periodo: str, empresa: Optional[str] = None, usuario=Depends(get_current_user)):
+    verificar_permiso_informes(usuario)
     # Paso 21 (seccion 17): indicadores del mes contra el mes anterior y acumulado del año.
     try:
         return {"success": True, "comparativo": comparativo(periodo, empresa)}
@@ -87,6 +92,7 @@ async def obtener_rankings(
     periodo: str, alcance: str = "mes", empresa: Optional[str] = None, top: int = 5,
     usuario=Depends(get_current_user),
 ):
+    verificar_permiso_informes(usuario)
     # Paso 21: clientes y equipos mas y menos rentables y equipos con mas fallas.
     # alcance: "mes" (solo el periodo) o "anio" (de enero al periodo).
     try:

@@ -1,5 +1,11 @@
 #Sin tabla propia, igual que Informes_mensuales y Dashboard: lee los
 #modelos existentes y devuelve alertas calculadas en el momento.
+#
+#Paso 22 (seccion 19 y 12.3) agrega: factura pendiente de emitir, paginas
+#adicionales sin facturar, equipo en reparacion por muchos dias, consumo
+#superior al promedio, toner que rinde menos de lo esperado y toner de
+#respaldo dejado en sitio. Ademas generar_alertas(usuario) quita las alertas
+#financieras a quien no puede leer facturacion, cartera o rentabilidad.
 
 #Bloqueadas por falta de datos en el modelo actual (no se inventan):
 #Equipos con fallas recurrentes / mantenimientos: ya resuelto (ver
@@ -22,6 +28,11 @@ from Servicio.cartera_calculada import cartera_por_cliente, cartera_por_factura
 from Servicio.compromisos_pago import INCUMPLIDO, compromisos_evaluados
 from Servicio.tiempos_servicio import correctivos, tiempos_de_casos
 from Persistencia.RentabilidadRepositorio import RentabilidadRepositorio
+from Persistencia.FacturacionRepositorio import FacturacionRepositorio
+from Persistencia.EquiposRespaldoRepositorio import EquiposRespaldoRepositorio
+from Persistencia.CorrectivosRepositorio import CorrectivosRepositorio
+from Modulos.Historial import Historial
+from Servicio.FacturacionAutomatica import calcular_facturacion
 
 UMBRAL_VENCIMIENTO_DIAS = (90, 60, 30)
 # Mas cerca del vencimiento, mas urgente.
@@ -38,6 +49,22 @@ UMBRAL_DIAS_ENTREGA_TONER = 20
 UMBRAL_FALLAS_RECURRENTES = 3       # correctivos acumulados por equipo para alertar
 UMBRAL_FALLAS_CRITICO = 5
 UMBRAL_DIAS_SIN_PREVENTIVO = 180    # equipo instalado sin preventivo 'realizado' en este lapso
+# Paso 22. Valores de partida (el documento no da cifras); se ajustan aqui.
+UMBRAL_DIAS_EN_REPARACION = 15      # equipo en reparacion mas de estos dias
+UMBRAL_DIAS_REPARACION_CRITICO = 30
+FACTOR_CONSUMO_SUPERIOR = 1.5       # consumo del mes > 1.5 veces el promedio
+MIN_CONSUMOS_PROMEDIO = 3           # lecturas previas minimas para tener promedio
+MAX_CONSUMOS_PROMEDIO = 6           # se promedian las ultimas 6
+PORCENTAJE_MINIMO_RENDIMIENTO = 0.5 # toner que rinde menos del 50% de lo esperado
+DIAS_TONER_RESPALDO = 60            # entregas por respaldo en sitio de los ultimos 60 dias
+
+# Tipo de alerta -> tipo de datos que hay que poder LEER para verla (paso 22).
+# Las alertas que no aparecen aqui (tecnicas, de contratos, de lecturas) las ven todos.
+_PREFIJOS_POR_TIPO_DATOS = (
+    (("factura_", "paginas_adicionales_"), "facturacion"),
+    (("cliente_", "contrato_cartera_", "compromiso_"), "cartera"),
+    (("contrato_con_perdida", "contrato_baja_rentabilidad", "rentabilidad_"), "rentabilidad"),
+)
 
 def _alerta(tipo, nivel, mensaje, referencia_id=None):
     return {
@@ -493,7 +520,263 @@ def _alertas_tiempos_servicio():
     return alertas
 
 
-def generar_alertas(incluir_descartadas=False):
+def _limites_mes(mes, anio):
+    inicio = datetime(anio, mes, 1)
+    fin = datetime(anio + 1, 1, 1) if mes == 12 else datetime(anio, mes + 1, 1)
+    return inicio, fin
+
+
+def _contrato_vigente_en(c, inicio, fin):
+    if (c.estado_contrato or "").strip().lower() != "activo":
+        return False
+    if c.fecha_inicio and c.fecha_inicio >= fin:
+        return False
+    if c.fecha_fin and c.fecha_fin < inicio:
+        return False
+    return True
+
+
+def _adicionales_de(calculo):
+    return round(
+        (calculo.get("valor_adicional_bn") or 0)
+        + (calculo.get("valor_adicional_color") or 0)
+        + (calculo.get("valor_adicional_escaneo") or 0), 2)
+
+
+def _alertas_facturacion_pendiente(hoy):
+    """Seccion 19, sobre el ULTIMO MES CERRADO:
+      - factura_pendiente_emitir: contrato vigente ese mes sin factura (no anulada);
+      - paginas_adicionales_sin_facturar: la factura existe pero cobra menos
+        adicionales de los que salen de las lecturas del periodo.
+    La referencia de la primera combina mes y contrato, para que descartar la
+    alerta de un mes no oculte la del mes siguiente."""
+    mes, anio = _periodo_mes_anterior(hoy)
+    periodo = f"{mes:02d}-{anio}"
+    inicio, fin = _limites_mes(mes, anio)
+
+    facturas_por_contrato = {}
+    for f in FacturacionRepositorio.obtener_por_periodo(periodo):
+        estado = f.estado_factura.value if hasattr(f.estado_factura, "value") else f.estado_factura
+        if estado == "anulada" or not f.contrato_id:
+            continue
+        facturas_por_contrato.setdefault(f.contrato_id, []).append(f)
+
+    contratos_con_lectura = {
+        l.contrato_id for l in LecturasRepositorio.obtener_todos()
+        if l.periodo == periodo and l.contrato_id
+        and (l.estado_lectura or "").strip().lower() != "pendiente"
+    }
+
+    alertas = []
+    for c in ContratosRepositorio.obtener_todos():
+        if not _contrato_vigente_en(c, inicio, fin):
+            continue
+        facturas = facturas_por_contrato.get(c.id)
+        calculo = calcular_facturacion(c.id, periodo) if c.id in contratos_con_lectura else None
+        adicionales = _adicionales_de(calculo) if calculo else 0
+
+        if not facturas:
+            detalle = f" Hay {adicionales:,.0f} en paginas adicionales por cobrar." if adicionales > 0 else ""
+            alertas.append(_alerta(
+                "factura_pendiente_emitir", "advertencia",
+                f"El contrato {c.numero_contrato} no tiene factura de {periodo}.{detalle}",
+                ((anio - 2000) * 12 + mes) * 100000 + c.id,
+            ))
+            continue
+
+        if adicionales <= 0:
+            continue
+        cobrado = sum(
+            (f.valor_adicionales_bn or 0) + (f.valor_adicionales_color or 0) + (f.valor_adicionales_escaneo or 0)
+            for f in facturas
+        )
+        if adicionales - cobrado > 1:
+            alertas.append(_alerta(
+                "paginas_adicionales_sin_facturar", "advertencia",
+                f"El contrato {c.numero_contrato} tiene {adicionales - cobrado:,.0f} en paginas adicionales "
+                f"de {periodo} sin facturar (lecturas: {adicionales:,.0f}, facturado: {cobrado:,.0f}).",
+                facturas[0].id,
+            ))
+    return alertas
+
+
+def _inicio_reparacion(equipo, cambios_estado, respaldos, correctivos_abiertos):
+    """Desde cuando esta en reparacion: el ultimo cambio de estado registrado en
+    el historial; si no hay, el respaldo activo; si no, el correctivo abierto
+    mas antiguo. None si no hay como saberlo (no se inventa una fecha)."""
+    cambio = cambios_estado.get(equipo.id)
+    if cambio:
+        return cambio
+    respaldo = respaldos.get(equipo.id)
+    if respaldo:
+        return respaldo
+    return correctivos_abiertos.get(equipo.id)
+
+
+def _alertas_equipos_en_reparacion(hoy):
+    """Seccion 19: equipo en reparacion por mas de UMBRAL_DIAS_EN_REPARACION dias."""
+    equipos = [e for e in EquiposRepositorio.obtener_todos()
+               if (e.estado_equipo or "").strip().lower() == "en_reparacion"]
+    if not equipos:
+        return []
+    ids = {e.id for e in equipos}
+
+    db = SessionLocal()
+    try:
+        filas = (db.query(Historial)
+                 .filter(Historial.tipo_entidad == "equipos", Historial.campo == "estado_equipo",
+                         Historial.entidad_id.in_(ids))
+                 .order_by(Historial.fecha).all())
+    finally:
+        db.close()
+    cambios_estado = {}
+    for h in filas:
+        if (h.valor_nuevo or "").strip().lower() == "en_reparacion":
+            cambios_estado[h.entidad_id] = h.fecha
+        else:
+            cambios_estado.pop(h.entidad_id, None)
+
+    respaldos = {}
+    for r in EquiposRespaldoRepositorio.obtener_activas():
+        if r.equipo_principal_id in ids and r.fecha_instalacion:
+            previo = respaldos.get(r.equipo_principal_id)
+            respaldos[r.equipo_principal_id] = min(previo, r.fecha_instalacion) if previo else r.fecha_instalacion
+
+    abiertos = {}
+    for c in CorrectivosRepositorio.obtener_todos():
+        if c.equipo_id not in ids or (c.estado_caso or "abierto").strip().lower() in ("cerrado", "solucionado", "anulado"):
+            continue
+        fecha = c.fecha_solicitud or c.fecha_creacion
+        if fecha:
+            previo = abiertos.get(c.equipo_id)
+            abiertos[c.equipo_id] = min(previo, fecha) if previo else fecha
+
+    alertas = []
+    for e in equipos:
+        desde = _inicio_reparacion(e, cambios_estado, respaldos, abiertos)
+        if not desde:
+            continue
+        dias = (hoy - desde).days
+        if dias > UMBRAL_DIAS_EN_REPARACION:
+            alertas.append(_alerta(
+                "equipo_en_reparacion_prolongada",
+                "critico" if dias > UMBRAL_DIAS_REPARACION_CRITICO else "advertencia",
+                f"El equipo {e.numero_serie} lleva {dias} dia(s) en reparacion.",
+                e.id,
+            ))
+    return alertas
+
+
+def _total_paginas(bn, color):
+    return (bn or 0) + (color or 0)
+
+
+def _alertas_consumo_superior():
+    """Seccion 19: el consumo de la ultima lectura de un equipo supera en
+    FACTOR_CONSUMO_SUPERIOR veces el promedio de sus consumos anteriores. Las
+    lecturas pendientes (sin contador) no cuentan, ni los consumos negativos
+    (esos ya salen como lectura_inconsistente)."""
+    por_equipo = {}
+    for l in LecturasRepositorio.obtener_todos_ordenado_por_equipo():
+        if (l.estado_lectura or "").strip().lower() == "pendiente":
+            continue
+        por_equipo.setdefault(l.equipo_id, []).append(l)
+
+    alertas = []
+    for equipo_id, lecturas in por_equipo.items():
+        if len(lecturas) < MIN_CONSUMOS_PROMEDIO + 2:
+            continue
+        consumos = []
+        for previa, actual in zip(lecturas, lecturas[1:]):
+            consumos.append((actual, _total_paginas(actual.contador_bn, actual.contador_color)
+                             - _total_paginas(previa.contador_bn, previa.contador_color)))
+        ultima, consumo = consumos[-1]
+        anteriores = [c for _, c in consumos[:-1] if c >= 0][-MAX_CONSUMOS_PROMEDIO:]
+        if consumo <= 0 or len(anteriores) < MIN_CONSUMOS_PROMEDIO:
+            continue
+        promedio = sum(anteriores) / len(anteriores)
+        if promedio > 0 and consumo > promedio * FACTOR_CONSUMO_SUPERIOR:
+            alertas.append(_alerta(
+                "consumo_superior_promedio", "advertencia",
+                f"El equipo {equipo_id} consumio {consumo:,} paginas en {ultima.periodo or 'su ultima lectura'}, "
+                f"{consumo / promedio:.1f} veces su promedio ({promedio:,.0f}).",
+                ultima.id,
+            ))
+    return alertas
+
+
+def _rendimiento_esperado(equipo):
+    """Paginas que deberia rendir un toner en ese equipo. Si estan los dos
+    rendimientos (original y generico) se toma el menor, para no alertar por
+    usar generico."""
+    valores = [v for v in (equipo.rend_orig, equipo.rend_gen) if v and v > 0]
+    return min(valores) if valores else None
+
+
+def _alertas_toner_consumo(hoy):
+    """Seccion 12.3:
+      - toner_bajo_rendimiento: entre dos entregas de toner al mismo equipo se
+        imprimieron menos del 50% de las paginas que debia rendir lo entregado
+        la vez anterior (contadores de la entrega y rendimiento del equipo);
+      - toner_respaldo_en_sitio: toner dejado como respaldo (motivo "respaldo")
+        en los ultimos DIAS_TONER_RESPALDO dias, para que se controle."""
+    equipos = {e.id: e for e in EquiposRepositorio.obtener_todos()}
+    tipos = {t.id: t for t in TiposInsumoRepositorio.obtener_todos()}
+    alertas = []
+    anterior_por_equipo = {}
+
+    for e in EntregasTonerRepositorio.obtener_todos_ordenado_por_equipo():
+        tipo = tipos.get(e.tipo_insumo_id)
+        if tipo and (tipo.tipo_consumible or "toner").strip().lower() != "toner":
+            continue
+
+        if "respaldo" in (e.motivo or "").strip().lower() and e.fecha_entrega \
+                and (hoy - e.fecha_entrega).days <= DIAS_TONER_RESPALDO:
+            alertas.append(_alerta(
+                "toner_respaldo_en_sitio", "info",
+                f"Se dejo toner de respaldo en sitio para el equipo {e.equipo_id} "
+                f"el {e.fecha_entrega:%Y-%m-%d} ({e.cantidad or 1:g} unidad(es)).",
+                e.id,
+            ))
+
+        if e.contador_bn is None and e.contador_color is None:
+            continue
+        anterior = anterior_por_equipo.get(e.equipo_id)
+        anterior_por_equipo[e.equipo_id] = e
+        equipo = equipos.get(e.equipo_id)
+        rendimiento = _rendimiento_esperado(equipo) if equipo else None
+        if not anterior or not rendimiento:
+            continue
+        paginas = _total_paginas(e.contador_bn, e.contador_color) - _total_paginas(anterior.contador_bn, anterior.contador_color)
+        esperado = rendimiento * (anterior.cantidad or 1)
+        if 0 <= paginas < esperado * PORCENTAJE_MINIMO_RENDIMIENTO:
+            alertas.append(_alerta(
+                "toner_bajo_rendimiento", "advertencia",
+                f"El toner entregado al equipo {e.equipo_id} rindio {paginas:,} paginas "
+                f"de {esperado:,.0f} esperadas ({paginas / esperado:.0%}).",
+                e.id,
+            ))
+    return alertas
+
+
+def _tipo_datos_de_alerta(tipo):
+    for prefijos, tipo_datos in _PREFIJOS_POR_TIPO_DATOS:
+        if tipo.startswith(prefijos):
+            return tipo_datos
+    return None
+
+
+def _visible_para(alerta, usuario):
+    if usuario is None:
+        return True
+    tipo_datos = _tipo_datos_de_alerta(alerta["tipo"])
+    if tipo_datos is None:
+        return True
+    from Modulos.Permisos import puede_leer
+    return puede_leer(tipo_datos, usuario)
+
+
+def generar_alertas(incluir_descartadas=False, usuario=None):
     hoy = datetime.utcnow()
 
     alertas = (
@@ -508,7 +791,13 @@ def generar_alertas(incluir_descartadas=False):
         + _alertas_tiempos_servicio()
         + _alertas_mantenimiento_preventivo(hoy)
         + _alertas_stock()
+        + _alertas_facturacion_pendiente(hoy)
+        + _alertas_equipos_en_reparacion(hoy)
+        + _alertas_consumo_superior()
+        + _alertas_toner_consumo(hoy)
     )
+    # Paso 22: cada rol ve solo las alertas de los datos que puede leer.
+    alertas = [a for a in alertas if _visible_para(a, usuario)]
 
     estados_por_clave = {
         (estado.tipo, estado.referencia_id): estado for estado in AlertaEstadoRepositorio.obtener_todos()

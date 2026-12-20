@@ -115,6 +115,15 @@ function actualizarLinksComparativo(periodo, alcance) {
     const query = `?alcance=${alcance}${filtroEmpresa("&")}`;
     if ($("comparativoPdfLink")) $("comparativoPdfLink").href = `/api/informes/${periodo}/comparativo/pdf${query}`;
     if ($("comparativoExcelLink")) $("comparativoExcelLink").href = `/api/informes/${periodo}/comparativo/excel${query}`;
+    ocultarSinExportar(["comparativoPdfLink", "comparativoExcelLink"]);
+}
+
+// Paso 22: sin permiso de exportar no se muestran los enlaces PDF/Excel.
+function ocultarSinExportar(ids) {
+    const visible = puedeExportar();
+    ids.forEach((id) => {
+        if ($(id)) $(id).hidden = !visible;
+    });
 }
 
 function tablaRanking(titulo, filas, columnas) {
@@ -311,6 +320,7 @@ function actualizarLinksInformes(periodo) {
     Object.entries(links).forEach(([id, href]) => {
         if ($(id)) $(id).href = href;
     });
+    ocultarSinExportar(Object.keys(links));
 }
 
 function renderInformeComposicion(data) {
@@ -613,7 +623,7 @@ function renderDetalleInforme(containerId, data, links) {
     container.replaceChildren();
     const actions = document.createElement("div");
     actions.className = "section-actions";
-    actions.append(anchor("PDF", links.pdf), anchor("Excel", links.excel));
+    if (puedeExportar()) actions.append(anchor("PDF", links.pdf), anchor("Excel", links.excel));
     container.appendChild(actions);
     Object.entries(data || {}).forEach(([key, value]) => {
         container.appendChild(keyValue(labelize(key), formatearValor(value)));
