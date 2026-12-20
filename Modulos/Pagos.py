@@ -1,6 +1,6 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
 
 
 class Pago(Base):
@@ -12,11 +12,11 @@ class Pago(Base):
     __tablename__ = "pagos"
 
     id = Column(Integer, primary_key=True, index=True)
-    factura_id = Column(Integer, nullable=False, index=True)
-    cliente_id = Column(Integer, nullable=True, index=True)
-    contrato_id = Column(Integer, nullable=True)
+    factura_id = Column(Integer, ForeignKey("facturacion.id"), nullable=False, index=True)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=True, index=True)
+    contrato_id = Column(Integer, ForeignKey("contratos.id"), nullable=True)
     fecha_pago = Column(DateTime, nullable=False)
-    valor = Column(Float, nullable=False)
+    valor = Column(Dinero(), nullable=False)
     medio_pago = Column(String, nullable=True)   # transferencia, consignacion, cheque, efectivo...
     referencia = Column(String, nullable=True)   # numero de comprobante o transaccion
     observaciones = Column(String, nullable=True)

@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
 from datetime import datetime
 from base_de_datos import Base, engine
 
@@ -17,7 +17,7 @@ class ContactoCliente(Base):
     __tablename__ = "contactos_cliente"
 
     id = Column(Integer, primary_key=True, index=True)
-    cliente_id = Column(Integer, nullable=False, index=True)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=False, index=True)
     nombre = Column(String, nullable=False)
     cargo = Column(String, nullable=True)
     area = Column(String, nullable=True)

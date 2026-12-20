@@ -1,6 +1,6 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
 
 
 class Equipos(Base):
@@ -26,8 +26,8 @@ class Equipos(Base):
     contador_inicial_color = Column(Integer, default=0)
     # Paso 16: NULL = el equipo no tiene contador de escaner.
     contador_inicial_escaner = Column(Integer, nullable=True)
-    cliente_id = Column(Integer, nullable=True)
-    contrato_id = Column(Integer, nullable=True)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=True)
+    contrato_id = Column(Integer, ForeignKey("contratos.id"), nullable=True)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 
     # --- Paso 15 (seccion 5 del documento). Todos opcionales: los equipos que
@@ -42,8 +42,8 @@ class Equipos(Base):
     anio_fabricacion = Column(Integer, nullable=True)
     fecha_ingreso = Column(DateTime, nullable=True)  # compra o ingreso al inventario
     proveedor = Column(String, nullable=True)
-    valor_adquisicion = Column(Float, nullable=True)
-    valor_estimado_actual = Column(Float, nullable=True)
+    valor_adquisicion = Column(Dinero(), nullable=True)
+    valor_estimado_actual = Column(Dinero(), nullable=True)
     vida_util_meses = Column(Integer, nullable=True)
     ubicacion_actual = Column(String, nullable=True)
     observaciones = Column(String, nullable=True)

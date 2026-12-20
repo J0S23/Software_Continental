@@ -6,8 +6,9 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import Numeric, create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.types import TypeDecorator
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -46,8 +47,52 @@ CONNECT_ARGS = (
 # siga viva. Con Postgres, si el servidor se reinicia (ej. docker compose
 # restart) las conexiones viejas quedan muertas y la primera peticion fallaba.
 motor = create_engine(URL_BASE_DATOS, connect_args=CONNECT_ARGS, pool_pre_ping=True)
+
+if URL_BASE_DATOS.startswith("sqlite"):
+    # Paso 23: SQLite no revisa las llaves foraneas si no se le pide en cada
+    # conexion. Asi se comporta igual que Postgres (no deja guardar un
+    # contrato de un cliente que no existe ni borrar un cliente con contratos).
+    # Solo para el motor de la app: Alembic usa su propio motor, porque al
+    # recrear tablas en SQLite (batch_alter_table) las llaves deben ir apagadas.
+    @event.listens_for(motor, "connect")
+    def _activar_llaves_foraneas(conexion, _registro):
+        cursor = conexion.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 SesionLocal = sessionmaker(autocommit=False, autoflush=False, bind=motor)
 Base = declarative_base()
+
+
+class _Decimal(TypeDecorator):
+    """Columna NUMERIC exacta que en Python se lee como float (paso 23).
+
+    La base guarda el valor exacto, sin los errores de redondeo de Float, y el
+    codigo sigue sumando floats como antes (asdecimal=False). Al guardar se
+    redondea a la escala, asi SQLite (que no aplica la escala) y Postgres
+    terminan con el mismo valor."""
+
+    impl = Numeric
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None or value == "":
+            return None
+        return round(float(value), self.impl.scale)
+
+
+class Dinero(_Decimal):
+    """Valores en pesos: Numeric(14, 2)."""
+
+    def __init__(self):
+        super().__init__(14, 2, asdecimal=False)
+
+
+class PrecioPorPagina(_Decimal):
+    """Precio de una pagina o escaneo adicional: Numeric(14, 4), porque puede
+    tener fracciones de peso."""
+
+    def __init__(self):
+        super().__init__(14, 4, asdecimal=False)
 
 
 def crear_tablas():

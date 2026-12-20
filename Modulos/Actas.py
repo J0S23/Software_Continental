@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
 from datetime import datetime
 from base_de_datos import Base, engine
 
@@ -15,11 +15,11 @@ class Acta(Base):
     id = Column(Integer, primary_key=True, index=True)
     numero_acta = Column(String, nullable=False, unique=True, index=True)  # INS-000001, CAM-..., RET-...
     tipo_acta = Column(String, nullable=False, index=True)  # instalacion | cambio | retiro
-    cliente_id = Column(Integer, nullable=True)
-    contrato_id = Column(Integer, nullable=True, index=True)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=True)
+    contrato_id = Column(Integer, ForeignKey("contratos.id"), nullable=True, index=True)
     # Instalacion: el equipo instalado. Cambio y retiro: el equipo que se retira.
-    equipo_id = Column(Integer, nullable=False, index=True)
-    equipo_nuevo_id = Column(Integer, nullable=True)  # solo cambio: el que se instala
+    equipo_id = Column(Integer, ForeignKey("equipos.id"), nullable=False, index=True)
+    equipo_nuevo_id = Column(Integer, ForeignKey("equipos.id"), nullable=True)  # solo cambio: el que se instala
     sede = Column(String, nullable=True)
     direccion = Column(String, nullable=True)
     fecha_acta = Column(DateTime, nullable=False)  # fecha y hora del movimiento
@@ -46,8 +46,8 @@ class Acta(Base):
     firma_tecnico = Column(String, nullable=True)
     evidencia = Column(String, nullable=True)
     # Lo llena el movimiento, no el formulario.
-    asignacion_id = Column(Integer, nullable=True)  # asignacion creada (instalacion/cambio) o cerrada (retiro)
-    lectura_final_id = Column(Integer, nullable=True)  # lectura que se registro con el contador final
+    asignacion_id = Column(Integer, ForeignKey("contrato_equipos.id", ondelete="SET NULL"), nullable=True)  # asignacion creada (instalacion/cambio) o cerrada (retiro)
+    lectura_final_id = Column(Integer, ForeignKey("lecturas.id", ondelete="SET NULL"), nullable=True)  # lectura que se registro con el contador final
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 
     @staticmethod

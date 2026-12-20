@@ -36,7 +36,7 @@ def validar_consumible(valores):
         if campo in valores:
             valores[campo] = _opcion(valores[campo], opciones, campo)
 
-    for campo in ("precio", "stock_disponible", "stock_minimo"):
+    for campo in ("costo_unitario", "stock_disponible", "stock_minimo"):
         if (valores.get(campo) or 0) < 0:
             raise ErrorDeNegocio(f"'{campo}' no puede ser negativo.")
 

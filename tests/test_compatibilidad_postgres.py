@@ -9,12 +9,14 @@ from base_de_datos import SessionLocal
 from Modulos.Sedes import Sedes
 from Persistencia.SedesRepositorio import SedesRepositorio
 from servicios_datos import listar_registros
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 RAIZ = Path(__file__).resolve().parent.parent
 
 
 def test_listado_generico_sale_ordenado_por_id_aunque_se_edite_un_registro():
     # En Postgres, sin ORDER BY, la fila editada pasaba al final de la lista.
+    asegurar_referencias(clientes=970)
     db = SessionLocal()
     try:
         sedes = [Sedes(nombre_sede=f"ORDEN-{i}", cliente_id=970) for i in range(3)]

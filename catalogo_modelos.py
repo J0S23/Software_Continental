@@ -11,7 +11,6 @@ from Persistencia.PagosRepositorio import PagosRepositorio
 from Persistencia.CompromisosPagoRepositorio import CompromisosPagoRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.ContratoEquipoRepositorio import ContratoEquipoRepositorio
-from Persistencia.CambiosRetiroRepositorio import CambiosRetiroRepositorio
 from Persistencia.ActasRepositorio import ActasRepositorio
 from Persistencia.CostosRepositorio import CostosRepositorio
 from Persistencia.CostosEstandarRepositorio import CLAVES_COSTO_ESTANDAR, CostosEstandarRepositorio
@@ -31,7 +30,6 @@ from Modulos.enums import (
 )
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.FacturacionRepositorio import FacturacionRepositorio
-from Persistencia.InsumosRepositorio import InsumosRepositorio
 from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
 from Persistencia.RepuestosRepositorio import RepuestosRepositorio
 from Persistencia.ServicioRepositorio import ServicioRepositorio
@@ -230,17 +228,6 @@ CATALOGO_DATOS = {
             campo("contrato_id", "Contrato actual", "number", requerido=False),
         ],
     },
-    "insumos": {
-        # Paso 20: sale del menu y de la importacion; el stock vive en el
-        # catalogo de consumibles (tipos_insumo.stock_disponible). Se borra en el paso 23.
-        "etiqueta": "Insumos",
-        "modelo": InsumosRepositorio,
-        "campos": [
-            campo("tipo_insumo_id", "Tipo de insumo", "number"),
-            campo("color", "Color", requerido=False),
-            campo("estado", "Estado", requerido=False),
-        ],
-    },
     "tipos_insumo": {
         # Catalogo de consumibles (seccion 12.1, paso 20). Las entregas de toner
         # descuentan stock_disponible; el estado pasa solo a agotado/activo.
@@ -254,7 +241,7 @@ CATALOGO_DATOS = {
             campo("modelos_compatibles", "Compatible con modelos (separados por coma; vacio = cualquiera)", requerido=False),
             campo("tipo_consumible", "Tipo", "select", TIPOS_CONSUMIBLE),
             campo("color", "Color", "select", COLORES_CONSUMIBLE, requerido=False),
-            campo("precio", "Costo unitario", "number"),
+            campo("costo_unitario", "Costo unitario", "number"),
             campo("stock_disponible", "Stock disponible", "number", requerido=False),
             campo("stock_minimo", "Stock minimo", "number", requerido=False),
             campo("proveedor", "Proveedor", requerido=False),
@@ -618,22 +605,6 @@ CATALOGO_DATOS = {
             campo("observaciones", "Observaciones", requerido=False),
         ],
     },
-    "cambios_retiros": {
-    "etiqueta": "Cambios y Retiros",
-    "modelo": CambiosRetiroRepositorio,
-    "campos": [
-        campo("equipo_id", "Equipo", "number"),
-        campo("tipo_evento", "Tipo de evento", "select", ["cambio", "retiro"]),
-        campo("equipo_reemplazo_id", "Equipo de reemplazo", "number", requerido=False),
-        campo("cliente_id", "Cliente", "number", requerido=False),
-        campo("contrato_id", "Contrato", "number", requerido=False),
-        campo("contador_final", "Contador final", "number", requerido=False),
-        campo("motivo", "Motivo"),
-        campo("tecnico_responsable", "Tecnico responsable"),
-        campo("persona_recibe", "Persona que recibe", requerido=False),
-        campo("observaciones", "Observaciones", requerido=False),
-    ],
-},
     "equipos_respaldo": {
     "etiqueta": "Equipos de Respaldo",
     "modelo": EquiposRespaldoRepositorio,

@@ -11,6 +11,7 @@
 # "pendiente" o "registrada": validar/observar/facturar tienen su propio
 # endpoint y permiso, para que nadie se salte la validacion editando el estado.
 from errores import ErrorDeNegocio
+from Modulos.periodo import partes_periodo
 
 PENDIENTE = "pendiente"
 REGISTRADA = "registrada"
@@ -50,16 +51,7 @@ def normalizar_periodo(periodo):
     """Acepta 'MM-YYYY', 'M-YYYY', 'YYYY-MM' o con '/'; guarda 'MM-YYYY'."""
     if periodo in _VACIOS:
         return None
-    partes = str(periodo).strip().replace("/", "-").split("-")
-    try:
-        if len(partes) != 2:
-            raise ValueError
-        primero, segundo = int(partes[0]), int(partes[1])
-    except ValueError:
-        raise ErrorDeNegocio(f"Periodo invalido: '{periodo}'. Usa el formato MM-YYYY.") from None
-    mes, anio = (segundo, primero) if primero > 12 else (primero, segundo)
-    if not 1 <= mes <= 12 or not 2000 <= anio <= 2100:
-        raise ErrorDeNegocio(f"Periodo invalido: '{periodo}'. Usa el formato MM-YYYY.")
+    mes, anio = partes_periodo(periodo)
     return f"{mes:02d}-{anio}"
 
 

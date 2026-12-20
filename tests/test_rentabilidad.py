@@ -15,11 +15,13 @@ from Modulos.enums import EstadoAprobacion, EstadoFactura, RolUsuario, TipoCosto
 from Persistencia.RentabilidadRepositorio import RentabilidadRepositorio
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Servicio.RentabilidadAutomatica import calcular_mes, calcular_rentabilidad, clasificar
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 contexto_password = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def _guardar(*objetos):
+    asegurar_referencias_de(*objetos)
     db = SessionLocal()
     try:
         for o in objetos:

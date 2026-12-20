@@ -19,9 +19,11 @@ from Persistencia.PagosRepositorio import PagosRepositorio
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Servicio.comparativos import comparativo, rankings, variacion_pct, variacion_puntos
 from Servicio.Informes_mensuales import informe_general
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 
 def _factura(numero, periodo, total, fecha, cliente_id=4701, contrato_id=None, estado=EstadoFactura.PENDIENTE):
+    asegurar_referencias(clientes=cliente_id, contratos=contrato_id)
     return FacturacionRepositorio.agregar(
         periodo=periodo, cliente_id=cliente_id, contrato_id=contrato_id, numero_factura=numero,
         fecha_factura=fecha, estado_factura=estado, valor_mensual_base=total,
@@ -29,6 +31,7 @@ def _factura(numero, periodo, total, fecha, cliente_id=4701, contrato_id=None, e
 
 
 def _costo(periodo, valor, contrato_id=None, equipo_id=None, cliente_id=4701):
+    asegurar_referencias(clientes=cliente_id)
     mes, anio = (int(x) for x in periodo.split("-"))
     return CostosRepositorio.agregar(fecha_costo=datetime(anio, mes, 15), periodo=periodo, cliente_id=cliente_id,
                                      contrato_id=contrato_id, equipo_id=equipo_id, tipo_costo=TipoCosto.OTRO,
@@ -85,6 +88,7 @@ def test_comparativo_mes_anterior_y_acumulado():
 
 
 def test_contratos_y_equipos_como_estaban_en_el_mes():
+    asegurar_referencias(clientes=4702)
     antes = _indicadores("05-2047")
     contrato = ContratosRepositorio.agregar(
         numero_contrato="CMP-C-1", cliente_id=4702, estado_contrato="finalizado", tipo_contrato="renta_mensual",

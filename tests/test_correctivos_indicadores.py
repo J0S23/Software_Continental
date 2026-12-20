@@ -14,11 +14,13 @@ from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPrev
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Servicio.indicadores_tecnicos import indicadores_tecnicos
 from Servicio.reglas_correctivos import costo_total, validar_y_completar
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 PERIODO_IND = "10-2042"
 
 
 def _equipo(serie, **extra):
+    asegurar_referencias_de(extra)
     return EquiposRepositorio.agregar(numero_serie=serie, tipo_equipo="impresora", tecnologia="laser", color="No",
                                       estado_equipo="instalado", estado_tecnico="bueno", **extra)
 
@@ -27,6 +29,7 @@ def _caso(equipo_id, dia, **extra):
     datos = dict(equipo_id=equipo_id, falla_reportada="Atasco", prioridad="media",
                  fecha_solicitud=datetime(2042, 7, dia, 8))
     datos.update(extra)
+    asegurar_referencias_de(datos)
     return CorrectivosRepositorio.agregar(**datos)
 
 
@@ -91,7 +94,7 @@ def test_indicadores_tecnicos_del_mes():
     assert ind["tiempos"]["tiempo_promedio_respuesta_horas"] == 2
     assert {"equipo_id": equipo.id, "serial": "COR-IND-1", "correctivos": 3} in ind["equipos_fallas_recurrentes"]
     assert ind["clientes_mayor_demanda"][0] == {
-        "cliente_id": 901, "nombre": None, "correctivos": 3, "preventivos": 1, "total": 4,
+        "cliente_id": 901, "nombre": "Cliente de prueba 901", "correctivos": 3, "preventivos": 1, "total": 4,
     }
     costo = next(c for c in ind["costo_tecnico_por_contrato"] if c["contrato_id"] == 902)
     # Paso 20: los correctivos generan sus filas en Costos; el total no duplica.

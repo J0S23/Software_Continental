@@ -1,6 +1,6 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
 
 
 class CompromisoPago(Base):
@@ -16,9 +16,9 @@ class CompromisoPago(Base):
     __tablename__ = "compromisos_pago"
 
     id = Column(Integer, primary_key=True, index=True)
-    cliente_id = Column(Integer, nullable=False, index=True)
-    factura_id = Column(Integer, nullable=True, index=True)
-    valor_comprometido = Column(Float, nullable=False)
+    cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=False, index=True)
+    factura_id = Column(Integer, ForeignKey("facturacion.id"), nullable=True, index=True)
+    valor_comprometido = Column(Dinero(), nullable=False)
     fecha_acuerdo = Column(DateTime, default=datetime.utcnow)  # cuando se hizo el acuerdo
     fecha_compromiso = Column(DateTime, nullable=False)        # fecha limite para pagar
     responsable_seguimiento = Column(String, nullable=True)

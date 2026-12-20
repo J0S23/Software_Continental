@@ -49,8 +49,8 @@ def costo_unitario_toner(db, consumible):
     promedio de las entregas anteriores del mismo consumible."""
     if consumible is None:
         return 0
-    if (consumible.precio or 0) > 0:
-        return consumible.precio
+    if (consumible.costo_unitario or 0) > 0:
+        return consumible.costo_unitario
     return promedio_toner(db, consumible.id) or 0
 
 
@@ -64,7 +64,7 @@ def toner_promedio_por_referencia(db=None):
                 "tipo_insumo_id": c.id,
                 "nombre": c.nombre,
                 "referencia": c.referencia,
-                "costo_catalogo": c.precio or 0,
+                "costo_catalogo": c.costo_unitario or 0,
                 "costo_promedio_entregas": promedio_toner(db, c.id),
             })
         return filas

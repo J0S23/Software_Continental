@@ -26,6 +26,7 @@ from Servicio.Alertas import _alertas_stock
 from Servicio.indicadores_tecnicos import indicadores_tecnicos
 from Servicio.reglas_consumibles import es_compatible, validar_consumible
 from Servicio.RentabilidadAutomatica import calcular_rentabilidad
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 
 def _costos_de(origen, origen_id):
@@ -48,14 +49,15 @@ def estandar():
 
 
 def _equipo(serie, modelo="MX-611", **extra):
+    asegurar_referencias(clientes=771, contratos=772)
     return EquiposRepositorio.agregar(numero_serie=serie, tipo_equipo="multifuncional", tecnologia="laser",
                                       color="No", estado_equipo="instalado", estado_tecnico="bueno",
                                       modelo=modelo, cliente_id=771, contrato_id=772, **extra)
 
 
-def _consumible(nombre, stock=10, precio=80_000, **extra):
+def _consumible(nombre, stock=10, costo=80_000, **extra):
     datos = dict(nombre=nombre, referencia=f"REF-{nombre}", tipo_consumible="toner", color="negro",
-                 precio=precio, stock_disponible=stock, stock_minimo=2, modelos_compatibles="MX611, MX 711")
+                 costo_unitario=costo, stock_disponible=stock, stock_minimo=2, modelos_compatibles="MX611, MX 711")
     datos.update(extra)
     return TiposInsumoRepositorio.agregar(**datos)
 
@@ -138,7 +140,7 @@ def test_entrega_valida_stock_compatibilidad_y_estado():
 
 def test_costo_promedio_por_referencia_si_el_catalogo_esta_en_cero():
     equipo = _equipo("CONS-EQ-4")
-    consumible = _consumible("C-PROMEDIO", stock=10, precio=0)
+    consumible = _consumible("C-PROMEDIO", stock=10, costo=0)
     _entregar(equipo, consumible, cantidad=1, costo_unitario=70_000, fecha=datetime(2044, 1, 5))
     _entregar(equipo, consumible, cantidad=3, costo_unitario=90_000, fecha=datetime(2044, 1, 20))
     tercera = _entregar(equipo, consumible, cantidad=1, fecha=datetime(2044, 2, 5))
@@ -193,6 +195,7 @@ def test_respaldo_estima_depreciacion_por_dias(estandar):
 
 
 def test_costo_tecnico_unificado_en_indicadores():
+    asegurar_referencias(contratos=7701)
     equipo = _equipo("CONS-EQ-7")
     CorrectivosRepositorio.agregar(equipo_id=equipo.id, contrato_id=7701, fecha_solicitud=datetime(2045, 6, 3, 9),
                                    falla_reportada="Ruido", prioridad="media", costo_repuestos=10_000,
@@ -205,6 +208,7 @@ def test_costo_tecnico_unificado_en_indicadores():
 
 
 def test_rentabilidad_estima_depreciacion_si_no_hay_registrada(estandar):
+    asegurar_referencias(clientes=773)
     contrato = ContratosRepositorio.agregar(
         numero_contrato="CONS-REN-1", cliente_id=773, estado_contrato="activo", tipo_contrato="renta_mensual",
         forma_legalizacion="contrato_firmado", fecha_inicio=datetime(2046, 1, 1), fecha_fin=None,
@@ -253,7 +257,7 @@ def _login(client, email, rol):
 def test_api_consumibles_entregas_y_costos_estandar(client):
     _login(client, "almacen.consumibles@test.com", RolUsuario.LOGISTICA_ALMACEN)
     creado = client.post("/api/tipos_insumo", json={
-        "nombre": "Toner API", "referencia": "TN-API", "tipo_consumible": "Toner", "precio": "50000",
+        "nombre": "Toner API", "referencia": "TN-API", "tipo_consumible": "Toner", "costo_unitario": "50000",
         "stock_disponible": "4", "modelos_compatibles": "MX611",
     })
     assert creado.status_code == 200, creado.text

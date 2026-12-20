@@ -29,15 +29,31 @@ FastAPI no abre el navegador automaticamente; el servidor queda activo en la ter
 
 ## Tipos disponibles
 
-- `clientes`
-- `equipos`
-- `insumos`
-- `contratos`
-- `repuestos`
-- `servicios`
-- `costos`
-- `facturacion`
-- `usuarios`
+Los define `catalogo_modelos.py` (CRUD generico en `/api/{tipo}`):
+
+- `clientes` (Clientes)
+- `contactos_cliente` (Contactos de cliente)
+- `sedes` (Sedes)
+- `equipos` (Equipos)
+- `tipos_insumo` (Consumibles)
+- `costos_estandar` (Costos estandar)
+- `contratos` (Contratos)
+- `contrato_equipos` (Equipos por Contrato)
+- `repuestos` (Repuestos)
+- `servicios` (Servicios)
+- `correctivos` (Correctivos)
+- `mantenimientos_preventivos` (Mantenimientos Preventivos)
+- `costos` (Costos)
+- `cartera` (Cartera)
+- `pagos` (Pagos)
+- `compromisos_pago` (Compromisos de pago)
+- `entregas_toner` (Entregas de Toner)
+- `facturacion` (Facturacion)
+- `actas` (Actas de instalacion, cambio y retiro)
+- `equipos_respaldo` (Equipos de Respaldo)
+- `usuarios` (Usuarios)
+- `lecturas` (Lecturas)
+- `rentabilidad` (Rentabilidad)
 
 ## API
 
@@ -96,13 +112,15 @@ pip install -r requirements.txt
 CONTINENTAL_DATABASE_URL=postgresql+psycopg://continental:TU_CLAVE@localhost:5432/continental
 ```
 
-4. Con la base de Postgres recien creada y vacia, crear las tablas y marcarla al dia en Alembic con un solo comando (si la base no tiene ninguna tabla, Alembic las crea desde los modelos y la deja en la ultima migracion):
+4. Con la base de Postgres recien creada y vacia, crear las tablas con Alembic **antes de arrancar la app** (la migracion base `f6d9e4a7b58c` crea el esquema completo y las siguientes lo llevan a la version actual):
 
 ```bash
 alembic upgrade head
 ```
 
-Alternativa equivalente: arrancar la app una vez (`uvicorn app:app`, que crea las tablas) y luego `alembic stamp head`. Si la base ya tiene tablas, `alembic upgrade head` aplica solo las migraciones pendientes.
+Si la app ya arranco sobre la base vacia (`crear_tablas()` crea las tablas pero no la marca de Alembic), marcala con `alembic stamp head`. Si la base ya tiene tablas y esta marcada, `alembic upgrade head` aplica solo las migraciones pendientes.
+
+**Bases anteriores al paso 23:** las 14 migraciones viejas se juntaron en la migracion base, que conserva el id de la ultima (`f6d9e4a7b58c`). Una base que ya estaba en `f6d9e4a7b58c` sigue normal con `alembic upgrade head`. Una base en una version mas vieja debe subir primero a `f6d9e4a7b58c` con el codigo de main anterior al paso 23. La migracion `a8b0e6c9d17f` se detiene sin cambiar nada si hay registros obligatorios que apuntan a datos inexistentes (por ejemplo pagos de una factura borrada) y dice cuales son.
 
 5. Crear el usuario administrador: `python crear_admin_inicial.py`.
 
@@ -141,7 +159,7 @@ alembic upgrade head
 
 ## Organizacion
 
-`app.py` queda como punto de entrada: monta los routers, importa los modelos que no tienen CRUD generico (para que `crear_tablas()` los registre) y arranca uvicorn. La configuracion de tablas y campos vive en `catalogo_modelos.py`, las operaciones de base de datos en `servicios_datos.py`, las rutas de pagina en `routers/paginas.py`, las rutas de datos en `routers/datos.py`, y la conexion a SQLite en `base_de_datos.py`. Los modelos SQLAlchemy de cada entidad viven en `Modulos/`.
+`app.py` queda como punto de entrada: monta los routers, importa los modelos que no tienen CRUD generico (para que `crear_tablas()` los registre) y arranca uvicorn. La configuracion de tablas y campos vive en `catalogo_modelos.py`, las operaciones de base de datos en `servicios_datos.py`, las rutas de pagina en `routers/paginas.py`, las rutas de datos en `routers/datos.py`, y la conexion a la base (Postgres o SQLite) en `base_de_datos.py`, junto con los tipos `Dinero` y `PrecioPorPagina` para valores en pesos. Los modelos SQLAlchemy de cada entidad viven en `Modulos/`.
 
 ```text
 Continental.py/

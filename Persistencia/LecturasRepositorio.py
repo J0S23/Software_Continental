@@ -100,7 +100,7 @@ class LecturasRepositorio:
             return (
                 db.query(Lecturas)
                 .filter(Lecturas.estado_lectura == estado_lectura)
-                .order_by(Lecturas.periodo, Lecturas.equipo_id, Lecturas.id)
+                .order_by(Lecturas.periodo_num, Lecturas.equipo_id, Lecturas.id)
                 .all()
             )
         finally:

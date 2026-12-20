@@ -10,6 +10,7 @@ from fastapi import HTTPException
 
 from base_de_datos import SesionLocal, logger
 from Persistencia.HistorialRepositorio import HistorialRepositorio
+from Servicio.integridad import validar_referencias, verificar_sin_dependientes
 
 
 def obtener_campos(configuracion):
@@ -188,6 +189,8 @@ def crear_registro(modelo, valores, usuario_id=None, tipo_entidad=None):
     # con DetachedInstanceError.
     sesion.expire_on_commit = False
     try:
+        # Paso 23: con llaves foraneas, un *_id que no existe da un mensaje claro.
+        validar_referencias(sesion, tipo_entidad, valores)
         if hasattr(modelo, "agregar"):
             registro = modelo.agregar(**valores, sesion=sesion)
         else:
@@ -225,6 +228,7 @@ def actualizar_registro(modelo, registro_id, valores, usuario_id=None, tipo_enti
     sesion = SesionLocal()
     sesion.expire_on_commit = False
     try:
+        validar_referencias(sesion, tipo_entidad, valores)
         if hasattr(modelo, "actualizar"):
             obtener_por_id = getattr(modelo, "obtener_por_id", None)
             registro_anterior = obtener_por_id(registro_id) if obtener_por_id else None
@@ -253,6 +257,9 @@ def actualizar_registro(modelo, registro_id, valores, usuario_id=None, tipo_enti
 def eliminar_registro(modelo, registro_id, usuario_id=None, tipo_entidad=None):
     sesion = SesionLocal()
     try:
+        # Paso 23: no se borra lo que otros registros usan (contratos de un
+        # cliente, pagos de una factura...); se explica en vez de fallar.
+        verificar_sin_dependientes(sesion, tipo_entidad, registro_id)
         if hasattr(modelo, "eliminar"):
             # Se verifica existencia ANTES de eliminar porque el metodo propio
             # `eliminar` no siempre informa si realmente borro algo.

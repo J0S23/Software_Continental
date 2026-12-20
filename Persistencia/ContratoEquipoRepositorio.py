@@ -10,7 +10,7 @@ class ContratoEquipoRepositorio:
 
     #CRUD + logica de negocio para la tabla intermediaria contrato-equipo.
     #agregar()/retirar() mantienen Equipos.contrato_id y Equipos.estado_equipo sincronizados como cache del contrato 
-    #activo actual del equipo (mismo patron que ya usan CambiosRetiroRepositorio y EquiposRespaldoRepositorio para sincronizar el estado del equipo).
+    #activo actual del equipo (mismo patron que ya usa EquiposRespaldoRepositorio para sincronizar el estado del equipo).
     #La fuente de verdad para el historial y para "que equipos tiene un contrato" es siempre esta tabla.
     
     @staticmethod

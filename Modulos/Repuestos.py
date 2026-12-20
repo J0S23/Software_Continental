@@ -1,6 +1,6 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, Integer, String, DateTime
 from datetime import datetime
-from base_de_datos import Base, engine
+from base_de_datos import Base, engine, Dinero
 
 
 class Repuesto(Base):
@@ -14,7 +14,7 @@ class Repuesto(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     nombre = Column(String, unique=True, index=True)
-    precio = Column(Float, default=0)
+    precio = Column(Dinero(), default=0)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 
     @staticmethod

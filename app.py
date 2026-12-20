@@ -17,6 +17,8 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+from sqlalchemy.exc import IntegrityError
+
 from base_de_datos import crear_tablas, logger
 from configuracion import ORIGENES_PERMITIDOS, RUTA_STATIC, limiter
 from routers import datos, paginas
@@ -75,6 +77,19 @@ async def manejador_http_exception(request: Request, exc: StarletteHTTPException
 @app.exception_handler(ErrorDeNegocio)
 async def manejador_error_negocio(request: Request, exc: ErrorDeNegocio):
     return JSONResponse(status_code=400, content={"success": False, "detail": str(exc)})
+
+
+# Paso 23: llave foranea violada que no atajo Servicio/integridad.py (por
+# ejemplo, una escritura directa desde un servicio). 400 con un mensaje util
+# en vez del 500 generico; el detalle tecnico queda en el log.
+@app.exception_handler(IntegrityError)
+async def manejador_integridad(request: Request, exc: IntegrityError):
+    logger.warning("IntegrityError en %s %s: %s", request.method, request.url.path, exc.orig)
+    if request.method == "DELETE":
+        mensaje = "No se puede eliminar: otros registros lo usan."
+    else:
+        mensaje = "Los datos apuntan a un registro que no existe o repiten un valor unico."
+    return JSONResponse(status_code=400, content={"success": False, "detail": mensaje})
 
 
 # Red de seguridad para cualquier excepcion no anticipada (bugs, fallos de

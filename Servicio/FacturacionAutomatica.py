@@ -32,6 +32,9 @@ def _periodo_de_lectura(lectura):
     #(anio, mes) al que corresponde una lectura. Se usa el campo periodo, que es el mes que la
     #lectura factura. Solo si la lectura no tiene periodo (o esta mal escrito) se cae a la fecha
     #en que se tomo, para no perder lecturas viejas cargadas sin ese dato.
+    if lectura.periodo_num:
+        # Paso 23: el periodo numerico (AAAAMM) ya viene calculado.
+        return divmod(lectura.periodo_num, 100)
     if lectura.periodo:
         try:
             mes, anio = _parse_periodo(lectura.periodo)

@@ -6,7 +6,7 @@ from Servicio.reglas_equipos import CAMPOS_DETALLE, validar_y_completar
 
 class EquiposRepositorio:
     """CRUD de equipos fisicos. actualizar() es el punto usado por otros
-    repositorios (ContratoEquipoRepositorio, CambiosRetiroRepositorio,
+    repositorios (ContratoEquipoRepositorio, Servicio/actas_movimientos.py,
     EquiposRespaldoRepositorio) para sincronizar estado_equipo/contrato_id."""
 
     @staticmethod
