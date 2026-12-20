@@ -1,11 +1,13 @@
 // Estado global de la SPA y reglas de permisos.
 //
-// La matriz de permisos de abajo es un espejo exacto de Modulos/Permisos.py
-// (la fuente de verdad vive en el backend, que además la vuelve a exigir en
-// cada POST/PUT/DELETE). Reglas fijas documentadas ahí:
-//   - Lectura: cualquier usuario logueado, para cualquier tipo. Por eso el
-//     menú principal no oculta vistas por rol (excepto "usuarios", que sí
-//     exige Administrador general en el propio backend).
+// Paso 22: los permisos los manda el backend en /auth/me y /auth/login
+// (state.permisos, calculados con Modulos/Permisos.py). El backend los vuelve
+// a exigir en cada petición; aquí solo sirven para no mostrar lo que va a
+// responder 403. La matriz PERMISOS_CREAR_EDITAR de abajo queda como respaldo
+// por si state.permisos todavía no llegó. Reglas:
+//   - Lectura: abierta salvo los tipos financieros (facturación, cartera,
+//     pagos, compromisos, costos, rentabilidad) y usuarios.
+//   - Visión general e Informes: solo roles financieros y gerenciales.
 //   - Eliminar: solo Administrador general, sin excepción.
 //   - "usuarios": solo Administrador general puede crear/editar.
 //   - Cualquier otro tipo que no aparezca en PERMISOS_CREAR_EDITAR queda
@@ -64,6 +66,7 @@ const PERMISOS_CREAR_EDITAR = {
 };
 
 function puedeEscribir(tipo, rol) {
+    if (state.permisos) return state.permisos.escritura.includes(tipo);
     if (rol === ADMIN_ROLE) return true;
     if (TIPOS_SOLO_ADMIN_ESCRITURA.has(tipo)) return false;
     const permitidos = PERMISOS_CREAR_EDITAR[tipo];
@@ -74,16 +77,52 @@ function puedeEscribir(tipo, rol) {
 const ROLES_VALIDAR_LECTURAS = ["Coordinación de renta", "Facturación"];
 
 function puedeValidarLecturas(rol) {
+    if (state.permisos) return Boolean(state.permisos.validar_lecturas);
     return rol === ADMIN_ROLE || ROLES_VALIDAR_LECTURAS.includes(rol);
 }
 
 function puedeEliminar(rol) {
+    if (state.permisos) return Boolean(state.permisos.eliminar);
     return rol === ADMIN_ROLE;
 }
 
+function esAdmin() {
+    return state.usuario?.rol === ADMIN_ROLE;
+}
+
+// Sin state.permisos se deja ver (el backend decide); con ellos, se oculta.
+function puedeLeer(tipo) {
+    if (esAdmin()) return true;
+    return state.permisos ? state.permisos.lectura.includes(tipo) : true;
+}
+
+function puedeVerHistorial(tipo) {
+    if (esAdmin()) return true;
+    return state.permisos ? state.permisos.historial.includes(tipo) : true;
+}
+
+function permisoGeneral(nombre) {
+    if (esAdmin()) return true;
+    return state.permisos ? Boolean(state.permisos[nombre]) : false;
+}
+
+const puedeVerInformes = () => permisoGeneral("ver_informes");
+const puedeExportar = () => permisoGeneral("exportar");
+const puedeAprobarContratos = () => permisoGeneral("aprobar_contratos");
+
 function vistaPermitida(view) {
-    if (view === "usuarios") return state.usuario?.rol === ADMIN_ROLE;
-    return Boolean(state.usuario);
+    if (!state.usuario) return false;
+    if (view === "usuarios") return esAdmin();
+    if (view === "dashboard" || view === "informes") return puedeVerInformes();
+    const grupo = grupoPorVista(view);
+    // Antes de cargar /api/tipos no se sabe que tipos hay: se deja pasar.
+    if (grupo && Object.keys(state.tipos).length) return tiposDelGrupo(grupo).length > 0;
+    return true;
+}
+
+function primeraVistaPermitida() {
+    const orden = ["dashboard", ...DATA_GROUP_VIEWS.map((g) => g.view), "informes", "alertas"];
+    return orden.find(vistaPermitida) || "alertas";
 }
 
 // Los 4 grupos del catálogo de datos: cada uno tiene su propio item del
@@ -110,7 +149,7 @@ function grupoPorVista(view) {
 }
 
 function tiposDelGrupo(grupo) {
-    return grupo.keys.filter((key) => state.tipos[key] && !HIDDEN_DATA_TYPES.has(key));
+    return grupo.keys.filter((key) => state.tipos[key] && !HIDDEN_DATA_TYPES.has(key) && puedeLeer(key));
 }
 
 const state = {
@@ -122,6 +161,7 @@ const state = {
     total: 0,
     editingId: null,
     usuario: null,
+    permisos: null,
     currentView: "dashboard",
     currentAdjuntoTarget: null,
     lastFacturaPreview: null,

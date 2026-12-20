@@ -194,6 +194,8 @@ function renderTabla() {
     const rol = state.usuario?.rol;
     const puedeEscribirTipo = puedeEscribir(state.tipoActual, rol);
     const puedeBorrar = puedeEliminar(rol);
+    const verHistorial = puedeVerHistorial(state.tipoActual);
+    const aprobar = puedeAprobarContratos();
 
     datos.forEach((item) => {
         const tr = document.createElement("tr");
@@ -202,11 +204,12 @@ function renderTabla() {
 
         const actions = document.createElement("td");
         actions.className = "row-actions-cell";
-        const botones = [
-            actionButton("Historial", () => abrirHistorial(item)),
-            actionButton("Adjuntos", () => abrirAdjuntos(item)),
-        ];
+        const botones = [actionButton("Adjuntos", () => abrirAdjuntos(item))];
+        if (verHistorial) botones.unshift(actionButton("Historial", () => abrirHistorial(item)));
         if (puedeEscribirTipo) botones.unshift(actionButton("Editar", () => editarRegistro(item)));
+        if (state.tipoActual === "contratos" && aprobar && ESTADOS_POR_APROBAR.has((item.estado_contrato || "").toLowerCase())) {
+            botones.unshift(actionButton("Aprobar", () => aprobarContrato(item)));
+        }
         if (state.tipoActual === "lecturas") botones.unshift(...botonesLectura(item, rol));
         if (state.tipoActual === "actas") botones.unshift(anchor("PDF", `/api/actas/${item.id}/pdf`));
         if (puedeBorrar) botones.push(actionButton("Eliminar", () => eliminarRegistro(item.id), "danger"));
@@ -230,6 +233,23 @@ function renderTabla() {
         tr.appendChild(actions);
         body.appendChild(tr);
     });
+}
+
+// ---------------------------------------------------------------------
+// Contratos (paso 22): aprobar. Espejo de ESTADOS_POR_APROBAR en Permisos.py.
+// ---------------------------------------------------------------------
+
+const ESTADOS_POR_APROBAR = new Set(["", "prospecto", "en_aprobacion"]);
+
+async function aprobarContrato(item) {
+    if (!confirm(`¿Aprobar el contrato ${item.numero_contrato || `#${item.id}`}? Quedará activo.`)) return;
+    try {
+        const data = await apiJson(`/api/contratos/${item.id}/aprobar`, { method: "POST" });
+        mostrarToast(data.message || "Contrato aprobado", "success");
+        await obtenerDatos();
+    } catch (error) {
+        mostrarToast(error.message, "error");
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -404,6 +424,7 @@ function actualizarControlesImportacion() {
     $("importBtn").disabled = !habilitado;
     $("importFile").disabled = !habilitado;
     $("exportCurrentBtn").disabled = !tipo;
+    $("exportCurrentBtn").hidden = !puedeExportar();
     $("importTypeLabel").textContent = habilitado
         ? `Carga masiva de ${state.tipos[tipo]}`
         : "Importación disponible para clientes, equipos y lecturas";
