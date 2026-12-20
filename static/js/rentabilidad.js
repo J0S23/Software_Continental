@@ -122,7 +122,8 @@ function renderRentabilidadMes(data) {
             porcentaje(c.margen),
             c.paginas_producidas ?? "Sin lectura",
             c.ingreso_por_pagina == null ? "N/D" : moneda(c.ingreso_por_pagina),
-            c.costo_por_pagina == null ? "N/D" : moneda(c.costo_por_pagina),
+            (c.costo_por_pagina == null ? "N/D" : moneda(c.costo_por_pagina))
+                + (c.costo_por_pagina_estandar ? ` (estándar ${moneda(c.costo_por_pagina_estandar)})` : ""),
             ETIQUETAS_CLASIFICACION[c.clasificacion] || c.clasificacion,
             textoDesglose(c.costos_por_tipo),
         ].forEach((valor, indice) => {
