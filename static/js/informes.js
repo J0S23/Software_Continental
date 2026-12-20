@@ -459,6 +459,10 @@ function renderFichaEquipo(data) {
         keyValue(`Valor actual${f.valor_actual_es_calculado ? " (estimado)" : ""}`, f.valor_estimado_actual === null ? "N/D" : moneda(f.valor_estimado_actual)),
         keyValue("Documentos", (data.documentos || []).map((d) => d.tipo_documento || d.nombre).join(", ") || "Ninguno"),
     );
+    (data.movimientos || []).forEach((m) => container.appendChild(keyValue(
+        `Acta ${m.numero_acta}`,
+        `${labelize(m.tipo_acta)} · ${fechaHoraCorta(m.fecha)} · ${m.rol}${m.contrato_id ? ` · contrato ${m.contrato_id}` : ""}`,
+    )));
     (t.fallas_reportadas || []).forEach((falla) => container.appendChild(keyValue("Falla reportada", falla)));
     (t.repuestos_cambiados || []).forEach((rep) => container.appendChild(keyValue("Repuestos cambiados", rep)));
     Object.entries(e).forEach(([key, value]) => {

@@ -10,6 +10,7 @@ from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
+from Persistencia.ActasRepositorio import ActasRepositorio
 from Persistencia.CorrectivosRepositorio import CorrectivosRepositorio
 from Servicio.Alertas import UMBRAL_FALLAS_RECURRENTES
 from Servicio.FacturacionAutomatica import _periodo_de_lectura
@@ -134,6 +135,13 @@ def ficha_equipo(equipo_id, hoy=None):
         "equipo": datos,
         "instalacion_actual": instalacion,
         "contratos_historicos": len(historial),
+        # Paso 19: instalaciones, cambios y retiros del equipo (seccion 7).
+        "movimientos": [
+            {"acta_id": a.id, "numero_acta": a.numero_acta, "tipo_acta": a.tipo_acta,
+             "fecha": _texto(a.fecha_acta), "contrato_id": a.contrato_id,
+             "rol": "instalado" if a.equipo_nuevo_id == equipo.id or a.tipo_acta == "instalacion" else "retirado"}
+            for a in ActasRepositorio.obtener_por_equipo(equipo.id)
+        ],
         "tecnico": informacion_tecnica(equipo),
         "financiero": informacion_financiera(equipo, hoy),
         "documentos": [
