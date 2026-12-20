@@ -11,9 +11,11 @@ from Persistencia.FacturacionRepositorio import FacturacionRepositorio
 from Persistencia.PagosRepositorio import PagosRepositorio
 from Servicio.cartera_calculada import cartera_por_factura, estado_por_dias_mora
 from Servicio.Informes_mensuales import informe_general
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 
 def _factura(numero, total, vencimiento, cliente_id=500, periodo="07-2027", estado=EstadoFactura.PENDIENTE):
+    asegurar_referencias(clientes=cliente_id, contratos=1)
     db = SessionLocal()
     try:
         factura = Facturacion(

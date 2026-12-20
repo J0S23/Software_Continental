@@ -16,6 +16,7 @@ from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Servicio.FacturacionAutomatica import calcular_facturacion, generar_facturacion
 from Servicio.reglas_contratos import fecha_vencimiento_factura, meses_entre
 from Servicio.resumen_contrato import detalle_contrato
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 PERIODO = "05-2038"
 
@@ -41,6 +42,7 @@ def _contrato(numero, **extra):
         valor_pagina_adicional_bn=0, valor_pagina_adicional_color=0, porcentaje_iva=19,
     )
     datos.update(extra)
+    asegurar_referencias_de(datos)
     return ContratosRepositorio.agregar(**datos)
 
 

@@ -94,3 +94,75 @@ def usuario_aprobado():
     )
 
     return {"email": email, "password": password}
+
+
+# --- Paso 23: llaves foraneas reales ----------------------------------------
+# Muchas pruebas usan ids inventados (cliente 4701, contrato 7701...) porque
+# antes la base no revisaba que existieran. Con llaves foraneas eso falla, asi
+# que estas pruebas crean primero el registro "padre" minimo con ese mismo id.
+# Los padres quedan en estados que no cuentan en informes ni alertas (contrato
+# anulado sin fechas, equipo retirado, factura anulada).
+
+def _padre(tabla, registro_id):
+    from Modulos.Clientes import Clientes
+    from Modulos.Contratos import Contratos
+    from Modulos.Equipos import Equipos
+    from Modulos.Facturacion import Facturacion
+    from Modulos.enums import EstadoFactura
+
+    if tabla == "clientes":
+        return Clientes(id=registro_id, nombre=f"Cliente de prueba {registro_id}")
+    if tabla == "contratos":
+        return Contratos(id=registro_id, numero_contrato=f"PRUEBA-{registro_id}", estado_contrato="anulado")
+    if tabla == "equipos":
+        return Equipos(id=registro_id, numero_serie=f"PRUEBA-{registro_id}", estado_equipo="retirado")
+    if tabla == "facturacion":
+        return Facturacion(id=registro_id, numero_factura=f"PRUEBA-{registro_id}", estado_factura=EstadoFactura.ANULADA)
+    raise ValueError(tabla)
+
+
+def asegurar_referencias(clientes=(), contratos=(), equipos=(), facturas=()):
+    """Crea (si no existen) los clientes, contratos, equipos y facturas con
+    esos ids. Acepta un id suelto o una lista. En Postgres mueve la secuencia
+    del id para que los registros que se creen despues no choquen."""
+    from sqlalchemy import text
+    from base_de_datos import SesionLocal
+
+    def lista(valor):
+        if valor is None:
+            return []
+        return [valor] if isinstance(valor, int) else [v for v in valor if v is not None]
+
+    pedidos = {"clientes": lista(clientes), "contratos": lista(contratos),
+               "equipos": lista(equipos), "facturacion": lista(facturas)}
+    sesion = SesionLocal()
+    try:
+        for tabla, ids in pedidos.items():
+            creados = False
+            for registro_id in ids:
+                modelo = type(_padre(tabla, 0))
+                if sesion.get(modelo, registro_id) is None:
+                    sesion.add(_padre(tabla, registro_id))
+                    sesion.flush()
+                    creados = True
+            if creados and not ES_SQLITE:
+                sesion.execute(text(
+                    f"SELECT setval(pg_get_serial_sequence('{tabla}', 'id'), (SELECT MAX(id) FROM {tabla}))"
+                ))
+        sesion.commit()
+    finally:
+        sesion.close()
+
+
+def asegurar_referencias_de(*objetos):
+    """Igual que asegurar_referencias, leyendo cliente_id, contrato_id,
+    equipo_id y factura_id de objetos del ORM o de diccionarios."""
+    def valor(objeto, campo):
+        return objeto.get(campo) if isinstance(objeto, dict) else getattr(objeto, campo, None)
+
+    asegurar_referencias(
+        clientes=[valor(o, "cliente_id") for o in objetos],
+        contratos=[valor(o, "contrato_id") for o in objetos],
+        equipos=[valor(o, "equipo_id") for o in objetos],
+        facturas=[valor(o, "factura_id") for o in objetos],
+    )

@@ -20,11 +20,13 @@ from Servicio.calculos_iva import calcular_iva, ingreso_sin_iva
 from Servicio.cartera_calculada import cartera_por_factura, estado_por_dias_mora
 from Servicio.FacturacionAutomatica import calcular_facturacion, generar_facturacion
 from Servicio.RentabilidadAutomatica import calcular_rentabilidad
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 PERIODO = "04-2036"
 
 
 def _guardar(*objetos):
+    asegurar_referencias_de(*objetos)
     db = SessionLocal()
     try:
         for o in objetos:
@@ -90,6 +92,7 @@ def test_ingreso_sin_iva_de_factura_manual_sin_subtotal():
 
 
 def test_factura_manual_calcula_iva_redondeado():
+    asegurar_referencias(clientes=960)
     factura = FacturacionRepositorio.agregar(
         periodo=PERIODO, cliente_id=960, contrato_id=None, numero_factura="MAN-1",
         fecha_factura=datetime(2036, 4, 30), estado_factura=EstadoFactura.PENDIENTE,

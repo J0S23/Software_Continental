@@ -12,9 +12,11 @@ from Servicio.Alertas import _alertas_contratos
 from Servicio.FacturacionAutomatica import calcular_facturacion
 from Servicio.Informes_mensuales import informe_general
 from Servicio.reglas_cartera import esta_en_mora
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 
 def _guardar(*objetos):
+    asegurar_referencias_de(*objetos)
     db = SessionLocal()
     try:
         for o in objetos:

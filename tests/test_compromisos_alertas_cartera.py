@@ -12,11 +12,13 @@ from Persistencia.CompromisosPagoRepositorio import CompromisosPagoRepositorio
 from Persistencia.PagosRepositorio import PagosRepositorio
 from Servicio.Alertas import _alertas_cartera, _alertas_facturacion
 from Servicio.compromisos_pago import compromisos_evaluados
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 HOY = datetime.utcnow()
 
 
 def _guardar(objeto):
+    asegurar_referencias_de(objeto)
     db = SessionLocal()
     try:
         db.add(objeto)

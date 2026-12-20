@@ -20,6 +20,7 @@ from Persistencia.LecturasRepositorio import LecturasRepositorio
 from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Servicio import Alertas
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 HOY = datetime(2049, 3, 10)  # el ultimo mes cerrado es 02-2049
 _hash = CryptContext(schemes=["bcrypt"]).hash("Clave123!")
@@ -42,6 +43,7 @@ def _equipo(serie, **extra):
 
 
 def _contrato(numero, inicio=datetime(2049, 1, 1), estado="activo", adicional_bn=0):
+    asegurar_referencias(clientes=4901)
     return ContratosRepositorio.agregar(
         numero_contrato=numero, cliente_id=4901, estado_contrato=estado, tipo_contrato="renta_mensual",
         forma_legalizacion="contrato_firmado", fecha_inicio=inicio, fecha_fin=datetime(2049, 12, 31),

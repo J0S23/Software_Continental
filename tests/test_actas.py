@@ -17,9 +17,11 @@ from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Servicio.reglas_actas import siguiente_numero
 from Servicio.resumen_equipo import ficha_equipo
 from routers.actas import filas_acta
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 
 def _contrato(numero):
+    asegurar_referencias(clientes=321)
     return ContratosRepositorio.agregar(
         numero_contrato=numero, cliente_id=321, estado_contrato="activo", tipo_contrato="renta_mensual",
         forma_legalizacion="contrato_firmado", fecha_inicio=datetime(2043, 1, 1), fecha_fin=None,

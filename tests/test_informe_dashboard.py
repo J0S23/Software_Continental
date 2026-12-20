@@ -21,11 +21,13 @@ from Servicio.Dashboard import dashboard_snapshot
 from Servicio.filtro_empresa import normalizar_empresa
 from Servicio.Informes_mensuales import informe_cartera, informe_general
 from Servicio.RentabilidadAutomatica import calcular_mes
+from tests.conftest import asegurar_referencias, asegurar_referencias_de
 
 OTRA = EmpresaFacturadora.OTRA
 
 
 def _guardar(*objetos):
+    asegurar_referencias_de(*objetos)
     db = SessionLocal()
     try:
         for o in objetos:
