@@ -33,7 +33,7 @@ router = APIRouter()
 TIPOS_IMPORTABLES = {
     "clientes", "contactos_cliente", "sedes", "equipos", "contrato_equipos", "lecturas", "contratos",
     "facturacion", "pagos", "compromisos_pago", "costos", "cartera", "rentabilidad",
-    "mantenimientos_preventivos", "servicios", "cambios_retiros", "equipos_respaldo",
+    "mantenimientos_preventivos", "servicios", "correctivos", "cambios_retiros", "equipos_respaldo",
     "tipos_insumo", "insumos", "entregas_toner", "repuestos",
 }
 

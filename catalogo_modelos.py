@@ -33,6 +33,7 @@ from Persistencia.InsumosRepositorio import InsumosRepositorio
 from Persistencia.TiposInsumoRepositorio import TiposInsumoRepositorio
 from Persistencia.RepuestosRepositorio import RepuestosRepositorio
 from Persistencia.ServicioRepositorio import ServicioRepositorio
+from Persistencia.CorrectivosRepositorio import CorrectivosRepositorio
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 from Persistencia.ContactosClienteRepositorio import ContactosClienteRepositorio
 from Modulos.ContactosCliente import TIPOS_CONTACTO
@@ -51,6 +52,12 @@ from Servicio.reglas_equipos import (
     ESTADOS_EQUIPO,
     ESTADOS_TECNICOS,
     RECOMENDACIONES,
+)
+from Servicio.reglas_correctivos import (
+    ESTADOS_CASO,
+    ESTADOS_FINALES_EQUIPO,
+    MEDIOS_SOLICITUD,
+    PRIORIDADES as PRIORIDADES_CORRECTIVO,
 )
 from Servicio.reglas_lecturas import (
     ESTADOS_MANUALES as ESTADOS_LECTURA_MANUALES,
@@ -330,23 +337,38 @@ CATALOGO_DATOS = {
             campo("toner_respaldo_sitio", "Toner respaldo sitio", requerido=False),
             campo("equipo_respaldo_incluido", "Equipo respaldo incluido", requerido=False),
             campo("estado", "Estado", requerido=False),
-            #Mantenimiento Correctivo , solo si mantenimiento=CORRECTIVO
-            campo("contrato_id", "Contrato", "number", requerido=False),
-            # Paso 17: fecha Y HORA, para medir los tiempos comprometidos del contrato (6.4).
-            campo("fecha_solicitud", "Fecha y hora de solicitud", "datetime", requerido=False),
-            campo("falla_reportada", "Falla reportada", requerido=False),
-            campo("prioridad", "Prioridad", "select", ["alta", "media", "baja"], requerido=False),
+            # Los correctivos (seccion 13.2) tienen su propio tipo, "correctivos" (paso 18).
+        ],
+    },
+    "correctivos": {
+        "etiqueta": "Correctivos",
+        "modelo": CorrectivosRepositorio,
+        "campos": [
+            # Seccion 13.2. Serial, tiempos de respuesta/solucion y cumplimiento se
+            # calculan (ver Servicio/tiempos_servicio.py). Si no se digita cliente
+            # o contrato, se toman del equipo.
+            campo("equipo_id", "Equipo", "number"),
+            campo("cliente_id", "Cliente (vacio = el del equipo)", "number", requerido=False),
+            campo("contrato_id", "Contrato (vacio = el del equipo)", "number", requerido=False),
+            campo("fecha_solicitud", "Fecha y hora de solicitud", "datetime"),
+            campo("medio_solicitud", "Medio de solicitud", "select", MEDIOS_SOLICITUD, requerido=False),
+            campo("falla_reportada", "Falla reportada"),
+            campo("prioridad", "Prioridad", "select", PRIORIDADES_CORRECTIVO),
+            campo("tecnico_asignado", "Tecnico asignado", requerido=False),
             campo("fecha_atencion", "Fecha y hora de atencion", "datetime", requerido=False),
             campo("fecha_solucion", "Fecha y hora de solucion", "datetime", requerido=False),
             campo("diagnostico", "Diagnostico", requerido=False),
+            campo("actividad_realizada", "Actividad realizada", requerido=False),
+            campo("repuestos_utilizados", "Repuestos utilizados", requerido=False),
             campo("costo_repuestos", "Costo de repuestos", "number", requerido=False),
             campo("costo_mano_obra", "Costo de mano de obra", "number", requerido=False),
             campo("costo_desplazamiento", "Costo de desplazamiento", "number", requerido=False),
-            campo("requiere_respaldo", "Requiere equipo de respaldo", requerido=False),
-            campo("estado_caso", "Estado del caso", "select",
-                  ["abierto", "en_proceso", "cerrado", "pendiente_repuesto", "pendiente_autorizacion"],
-                  requerido=False),
-            # "mantenimiento" no se expone: siempre queda Correctivo por defecto.
+            campo("requiere_respaldo", "Requiere equipo de respaldo", "boolean", ["Si", "No"], requerido=False),
+            campo("estado_final_equipo", "Estado final del equipo", "select", ESTADOS_FINALES_EQUIPO, requerido=False),
+            campo("estado_caso", "Estado del caso (vacio = abierto)", "select", ESTADOS_CASO, requerido=False),
+            campo("firma_cliente", "Firma del cliente (nombre de quien firma)", requerido=False),
+            campo("evidencia", "Evidencia (enlace o descripcion; fotos en Adjuntos)", requerido=False),
+            campo("observaciones", "Observaciones", requerido=False),
         ],
     },
     "mantenimientos_preventivos": {
