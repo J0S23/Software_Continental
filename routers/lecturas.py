@@ -4,7 +4,7 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from Modulos.Permisos import verificar_permiso_validar_lecturas
 from Persistencia.LecturasRepositorio import LecturasRepositorio
@@ -16,11 +16,11 @@ router = APIRouter()
 
 
 class ObservarLecturaRequest(BaseModel):
-    motivo: str
+    motivo: str = Field(max_length=500, pattern=r"^[^\x00]*$")
 
 
 class ValidarLoteRequest(BaseModel):
-    lectura_ids: List[int]
+    lectura_ids: List[int] = Field(max_length=2000)
 
 
 def _resumen(lectura):

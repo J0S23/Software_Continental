@@ -13,7 +13,9 @@ from Servicio.Informes_mensuales import _parse_periodo
 from Servicio.calculos_iva import calcular_iva
 from Servicio.reglas_contratos import fecha_vencimiento_factura
 from Servicio.reglas_lecturas import ESTADOS_FACTURABLES, FACTURADA, adicionales, consumo, normalizar_estado
+from Modulos.Contratos import Contratos
 from Modulos.enums import EmpresaFacturadora
+from Modulos.Facturacion import Facturacion
 
 
 class _AsignacionLegado:
@@ -358,6 +360,13 @@ def generar_facturacion(
     sesion = SessionLocal()
     sesion.expire_on_commit = False
     try:
+        # Con el contrato bloqueado se vuelve a mirar si ya se facturo: dos clics
+        # (o dos personas) a la vez generaban dos facturas del mismo mes.
+        sesion.query(Contratos.id).filter(Contratos.id == contrato_id).with_for_update().one()
+        if not forzar and sesion.query(Facturacion.id).filter(
+            Facturacion.contrato_id == contrato_id, Facturacion.periodo == periodo,
+        ).first():
+            raise ValueError(f"El contrato {contrato_id} ya tiene factura para el periodo {periodo}.")
         factura = FacturacionRepositorio.agregar(
             sesion=sesion,
             **_valores_factura(calculo, periodo, contrato_id, numero_factura, fecha_factura,

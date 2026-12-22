@@ -19,9 +19,10 @@ from fastapi.testclient import TestClient
 from passlib.context import CryptContext
 
 from app import app
-from base_de_datos import Base, crear_tablas, motor
+from base_de_datos import Base, SesionLocal, crear_tablas, motor
 from configuracion import limiter
 from Modulos.enums import EstadoAprobacion, RolUsuario
+from Modulos.IntentosAcceso import IntentoAcceso
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
 
 RUTA_BD_PRUEBA = Path(__file__).resolve().parent.parent / "test_continental.db"
@@ -66,6 +67,9 @@ def reiniciar_limite_de_login():
     # cada prueba empieza con el contador en cero; si no, las ultimas
     # pruebas que inician sesion fallaban con 429 segun el orden en que corran.
     limiter.reset()
+    with SesionLocal() as sesion:
+        sesion.query(IntentoAcceso).delete()
+        sesion.commit()
     yield
 
 
@@ -84,6 +88,8 @@ def usuario_aprobado():
     email = "usuario.prueba@test.com"
     password = "ClaveDePrueba123!"
 
+    if UsuariosRepositorio.obtener_por_email(email):
+        return {"email": email, "password": password}
     UsuariosRepositorio.agregar(
         nombre_usuario=email,
         email=email,

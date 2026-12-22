@@ -1,4 +1,4 @@
-from base_de_datos import SessionLocal
+from base_de_datos import SessionLocal, reservar_turno
 from errores import ErrorDeNegocio
 from Modulos.Equipos import Equipos
 from Servicio.reglas_equipos import CAMPOS_DETALLE, validar_y_completar
@@ -112,6 +112,7 @@ class EquiposRepositorio:
         codigo interno (las lecturas y facturas se cruzan por equipo)."""
         db = sesion if sesion is not None else SessionLocal()
         try:
+            reservar_turno(db, "equipos_unicos")
             for campo, valor, nombre in (
                 (Equipos.numero_serie, numero_serie, "serial"),
                 (Equipos.codigo_interno, codigo_interno, "codigo interno"),

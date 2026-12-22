@@ -18,6 +18,7 @@ from xml.sax.saxutils import escape
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, letter
@@ -30,6 +31,7 @@ from reportlab.platypus import (
 from catalogo_modelos import obtener_configuracion_tipo
 from Modulos.Permisos import verificar_permiso_exportar, verificar_permiso_informes
 from routers.auth import get_current_user
+from seguridad import descarga
 from servicios_datos import listar_registros, obtener_campos, obtener_modelo, serializar
 from Servicio.comparativos import comparativo, rankings
 from Servicio.Informes_mensuales import (
@@ -332,7 +334,7 @@ async def exportar_informe_general_pdf(periodo: str, empresa: Optional[str] = No
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="informe_general_{periodo}.pdf"'},
+        headers=descarga(f"informe_general_{periodo}.pdf"),
     )
 
 
@@ -352,7 +354,7 @@ async def exportar_informe_cliente_pdf(periodo: str, cliente_id: int, usuario=De
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="informe_cliente_{cliente_id}_{periodo}.pdf"'},
+        headers=descarga(f"informe_cliente_{cliente_id}_{periodo}.pdf"),
     )
 
 
@@ -371,7 +373,7 @@ async def exportar_informe_equipo_pdf(periodo: str, equipo_id: int, usuario=Depe
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="informe_equipo_{equipo_id}_{periodo}.pdf"'},
+        headers=descarga(f"informe_equipo_{equipo_id}_{periodo}.pdf"),
     )
 
 
@@ -388,7 +390,7 @@ async def exportar_informe_cartera_pdf(periodo: str, usuario=Depends(get_current
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="informe_cartera_{periodo}.pdf"'},
+        headers=descarga(f"informe_cartera_{periodo}.pdf"),
     )
 
 
@@ -404,7 +406,7 @@ async def exportar_informe_tecnico_pdf(periodo: str, usuario=Depends(get_current
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="informe_tecnico_{periodo}.pdf"'},
+        headers=descarga(f"informe_tecnico_{periodo}.pdf"),
     )
 
 
@@ -424,10 +426,16 @@ def _excel_hoja_indicadores(wb, nombre_hoja, filas):
         celda.font = ESTILO_ENCABEZADO_FONT
         celda.fill = ESTILO_ENCABEZADO_FILL
     for fila in filas:
-        hoja.append(fila)
+        hoja.append(_celdas(fila))
     hoja.column_dimensions["A"].width = 32
     hoja.column_dimensions["B"].width = 20
     return hoja
+
+
+def _celdas(fila):
+    """openpyxl no acepta caracteres de control: se quitan para que un texto
+    raro no impida exportar toda la tabla."""
+    return [ILLEGAL_CHARACTERS_RE.sub("", v) if isinstance(v, str) else v for v in fila]
 
 
 def _excel_hoja_tabla(wb, nombre_hoja, encabezados, filas, primera=False):
@@ -438,7 +446,7 @@ def _excel_hoja_tabla(wb, nombre_hoja, encabezados, filas, primera=False):
         celda.font = ESTILO_ENCABEZADO_FONT
         celda.fill = ESTILO_ENCABEZADO_FILL
     for fila in filas:
-        hoja.append(fila)
+        hoja.append(_celdas(fila))
     for columna in hoja.columns:
         letra = columna[0].column_letter
         hoja.column_dimensions[letra].width = 18
@@ -446,6 +454,15 @@ def _excel_hoja_tabla(wb, nombre_hoja, encabezados, filas, primera=False):
 
 
 def _excel_a_bytes(wb):
+    # Un texto que empieza por "=" quedaria como formula y se ejecutaria al abrir
+    # el archivo (ej. un cliente llamado =HYPERLINK(...)). Se guarda como texto,
+    # sin cambiar el dato, y quotePrefix evita que Excel lo convierta al editarlo.
+    for hoja in wb.worksheets:
+        for fila in hoja.iter_rows():
+            for celda in fila:
+                if isinstance(celda.value, str) and celda.value[:1] in ("=", "+", "-", "@"):
+                    celda.data_type = "s"
+                    celda.quotePrefix = True
     buffer = io.BytesIO()
     wb.save(buffer)
     buffer.seek(0)
@@ -456,7 +473,7 @@ def _streaming_excel(buffer, nombre_archivo):
     return StreamingResponse(
         buffer,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{nombre_archivo}"'},
+        headers=descarga(nombre_archivo),
     )
 
 
@@ -710,7 +727,7 @@ async def exportar_comparativo_pdf(
     buffer.seek(0)
     return StreamingResponse(
         buffer, media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="comparativo_{periodo}.pdf"'},
+        headers=descarga(f"comparativo_{periodo}.pdf"),
     )
 
 

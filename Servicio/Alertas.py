@@ -814,10 +814,10 @@ def _tipo_datos_de_alerta(tipo):
     return None
 
 
-def _visible_para(alerta, usuario):
+def tipo_visible_para(tipo, usuario):
     if usuario is None:
         return True
-    tipo_datos = _tipo_datos_de_alerta(alerta["tipo"])
+    tipo_datos = _tipo_datos_de_alerta(tipo)
     if tipo_datos is None:
         return True
     from Modulos.Permisos import puede_leer
@@ -846,7 +846,7 @@ def generar_alertas(incluir_descartadas=False, usuario=None):
         + _alertas_toner_consumo(hoy)
     )
     # Paso 22: cada rol ve solo las alertas de los datos que puede leer.
-    alertas = [a for a in alertas if _visible_para(a, usuario)]
+    alertas = [a for a in alertas if tipo_visible_para(a["tipo"], usuario)]
 
     estados_por_clave = {
         (estado.tipo, estado.referencia_id): estado for estado in AlertaEstadoRepositorio.obtener_todos()

@@ -17,10 +17,11 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from sqlalchemy.exc import IntegrityError
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import DataError, IntegrityError
 
 from base_de_datos import crear_tablas, logger
-from configuracion import ORIGENES_PERMITIDOS, RUTA_STATIC, limiter
+from configuracion import MOSTRAR_DOCS, ORIGENES_PERMITIDOS, RUTA_STATIC, limiter
 from routers import datos, paginas
 from routers.exportacion import router as exportacion_router
 from routers.informes import router as informes_router
@@ -39,6 +40,7 @@ from routers.lecturas import router as lecturas_router
 from routers.actas import router as actas_router
 from routers.costos import router as costos_router
 from errores import ErrorDeNegocio
+from seguridad import SeguridadMiddleware
 
 # Se importan solo para que SQLAlchemy registre estos modelos en Base.metadata
 # antes de crear_tablas(); no se usan directamente en este archivo.
@@ -49,10 +51,16 @@ from Modulos.Sedes import Sedes  # noqa: F401
 from Modulos.Pagos import Pago  # noqa: F401
 from Modulos.CompromisosPago import CompromisoPago  # noqa: F401
 from Modulos.ContactosCliente import ContactoCliente  # noqa: F401
+from Modulos.IntentosAcceso import IntentoAcceso  # noqa: F401
 
 crear_tablas()
 
-app = FastAPI(title="Gestor de Datos Continental")
+app = FastAPI(
+    title="Gestor de Datos Continental",
+    docs_url="/docs" if MOSTRAR_DOCS else None,
+    redoc_url="/redoc" if MOSTRAR_DOCS else None,
+    openapi_url="/openapi.json" if MOSTRAR_DOCS else None,
+)
 
 
 # Estandariza la forma de toda respuesta de error HTTPException (usada en
@@ -90,6 +98,29 @@ async def manejador_integridad(request: Request, exc: IntegrityError):
     else:
         mensaje = "Los datos apuntan a un registro que no existe o repiten un valor unico."
     return JSONResponse(status_code=400, content={"success": False, "detail": mensaje})
+
+
+# Datos con forma incorrecta. FastAPI por defecto devuelve una lista que ademas
+# repite lo que se envio (incluida la contraseña); se responde un texto legible.
+@app.exception_handler(RequestValidationError)
+async def manejador_validacion(request: Request, exc: RequestValidationError):
+    mensajes = []
+    for error in exc.errors():
+        campo = ".".join(str(p) for p in error["loc"] if p not in ("body", "query", "path"))
+        texto = error["msg"].removeprefix("Value error, ")
+        mensajes.append(texto if error["type"] == "value_error" or not campo else f"{campo}: {texto}")
+    return JSONResponse(status_code=422, content={"success": False, "detail": ". ".join(mensajes)})
+
+
+# Un valor que la base no puede guardar (numero fuera de rango, caracter nulo):
+# es un dato malo de quien lo envio, no una falla del servidor.
+@app.exception_handler(DataError)
+@app.exception_handler(OverflowError)
+async def manejador_dato_fuera_de_rango(request: Request, exc: Exception):
+    logger.warning("Dato fuera de rango en %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    return JSONResponse(
+        status_code=400, content={"success": False, "detail": "Un valor esta fuera del rango permitido."},
+    )
 
 
 # Red de seguridad para cualquier excepcion no anticipada (bugs, fallos de
@@ -143,8 +174,12 @@ app.add_middleware(
     allow_origins=ORIGENES_PERMITIDOS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type"],
 )
+
+# Se agrega de ultimo para que sea la capa mas externa: limita el cuerpo y pone
+# las cabeceras tambien en lo que respondan las capas de adentro (ver seguridad.py).
+app.add_middleware(SeguridadMiddleware)
 
 app.mount("/static", StaticFiles(directory=RUTA_STATIC), name="static")
 app.include_router(paginas.router)

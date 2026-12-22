@@ -12,17 +12,28 @@
 # por un campo faltante, sin importar si el catalogo lo marca como requerido.
 import inspect
 import io
+import zipfile
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
+from sqlalchemy.exc import DataError, IntegrityError
 
+from base_de_datos import logger
 from catalogo_modelos import obtener_configuracion_tipo
 from Modulos.Permisos import verificar_permiso_escritura
 from routers.auth import get_current_user
-from servicios_datos import crear_registro, obtener_campos_editables, obtener_enumeraciones, obtener_modelo, parsear_fecha_hora
+from routers.datos import revisar_aprobacion
+from servicios_datos import (
+    crear_registro,
+    obtener_campos_editables,
+    obtener_enumeraciones,
+    obtener_modelo,
+    parsear_fecha_hora,
+    validar_valor,
+)
 
 router = APIRouter()
 
@@ -46,6 +57,10 @@ ESTILO_ENCABEZADO_FONT = Font(bold=True, color="FFFFFF")
 ESTILO_ENCABEZADO_FILL = PatternFill(start_color="263445", end_color="263445", fill_type="solid")
 
 PLACEHOLDER_FALTANTE = "N.A"
+
+TAMANO_MAXIMO_BYTES = 10 * 1024 * 1024
+MAXIMO_DESCOMPRIMIDO_BYTES = 30 * 1024 * 1024
+MAXIMO_FILAS = 5000
 
 
 def _validar_tipo_importable(tipo):
@@ -113,18 +128,14 @@ def _normalizar_fila_importacion(configuracion, datos):
             # envia, toma el default (o NULL) que ya tiene esa columna.
             continue
 
+        valor = validar_valor(nombre_campo, tipo_campo, valor)
+
         if tipo_enum:
             try:
                 valor = tipo_enum(valor)
             except ValueError as exc:
                 opciones = ", ".join(item.value for item in tipo_enum)
                 raise ValueError(f"Valor invalido para '{nombre_campo}'. Usa: {opciones}") from exc
-
-        if tipo_campo == "number":
-            try:
-                valor = float(valor)
-            except (TypeError, ValueError) as exc:
-                raise ValueError(f"El campo '{nombre_campo}' debe ser numerico") from exc
 
         if tipo_campo == "boolean":
             valor_normalizado = str(valor).strip().lower()
@@ -181,6 +192,37 @@ def _completar_argumentos_repositorio(modelo, valores):
     return valores
 
 
+def _leer_filas(contenido):
+    """Filas de la primera hoja. Un .xlsx es un zip: uno de pocos KB puede
+    ocupar gigas al abrirse, asi que se mira el tamaño real antes de leerlo."""
+    if len(contenido) > TAMANO_MAXIMO_BYTES:
+        raise HTTPException(status_code=400, detail="El archivo supera el limite de 10 MB")
+    try:
+        with zipfile.ZipFile(io.BytesIO(contenido)) as zip_excel:
+            descomprimido = sum(parte.file_size for parte in zip_excel.infolist())
+        if descomprimido > MAXIMO_DESCOMPRIMIDO_BYTES:
+            raise HTTPException(status_code=400, detail="El archivo Excel es demasiado grande al abrirlo")
+        # read_only: lee fila por fila en vez de cargar toda la hoja en memoria.
+        wb = load_workbook(io.BytesIO(contenido), data_only=True, read_only=True)
+        hoja = wb.worksheets[0]
+        # El tamaño que declara el archivo puede ser falso y dejaria filas sin leer en silencio.
+        hoja.reset_dimensions()
+        filas = []
+        for fila in hoja.iter_rows(values_only=True, max_col=200):
+            if len(filas) > MAXIMO_FILAS:
+                raise HTTPException(
+                    status_code=400, detail=f"El archivo tiene mas de {MAXIMO_FILAS} filas: dividelo en varios"
+                )
+            filas.append(fila)
+        wb.close()
+        return filas
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Excel ilegible en importacion: %s", type(exc).__name__)
+        raise HTTPException(status_code=400, detail="No se pudo leer el archivo: debe ser un Excel .xlsx") from exc
+
+
 @router.get("/api/importar/{tipo}/plantilla")
 async def descargar_plantilla_importacion(tipo: str, usuario=Depends(get_current_user)):
     #Excel con solo la fila de encabezados (los nombres de campo exactos que espera el importador), para que el usuario no tenga que
@@ -223,14 +265,7 @@ async def importar_desde_excel(tipo: str, archivo: UploadFile = File(...), usuar
     campos = obtener_campos_editables(configuracion)
     campos_por_nombre = {c["nombre"]: c for c in campos}
 
-    contenido = await archivo.read()
-    try:
-        wb = load_workbook(io.BytesIO(contenido), data_only=True)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"No se pudo leer el archivo Excel: {exc}") from exc
-
-    hoja = wb.active
-    filas = list(hoja.iter_rows(values_only=True))
+    filas = _leer_filas(await archivo.read(TAMANO_MAXIMO_BYTES + 1))
     if not filas:
         raise HTTPException(status_code=400, detail="El archivo esta vacio")
 
@@ -263,13 +298,19 @@ async def importar_desde_excel(tipo: str, archivo: UploadFile = File(...), usuar
         try:
             valores = _normalizar_fila_importacion(configuracion, datos_fila)
             valores = _completar_argumentos_repositorio(modelo, valores)
+            # Las mismas reglas que al crearlo desde el formulario (aprobar contratos).
+            revisar_aprobacion(tipo, usuario, valores)
             crear_registro(modelo, valores, usuario_id=usuario.id, tipo_entidad=tipo)
             creados += 1
         except (ValueError, HTTPException) as exc:
             mensaje = exc.detail if isinstance(exc, HTTPException) else str(exc)
             errores.append({"fila": numero_fila, "error": mensaje})
-        except Exception as exc:
-            errores.append({"fila": numero_fila, "error": str(exc)})
+        except (IntegrityError, DataError):
+            errores.append({"fila": numero_fila, "error": "Repite un valor unico, apunta a algo que no existe o se sale del rango"})
+        except Exception:
+            # El texto de la excepcion puede traer la consulta SQL: va al log, no al usuario.
+            logger.exception("Fallo al importar %s, fila %s", tipo, numero_fila)
+            errores.append({"fila": numero_fila, "error": "No se pudo guardar esta fila"})
 
     return {
         "success": True,

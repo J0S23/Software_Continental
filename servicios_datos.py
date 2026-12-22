@@ -3,6 +3,7 @@
 # entidad. Valida/convierte el payload segun la config de cada "campo" y
 # delega en el repositorio del modelo si tiene metodos propios (obtener_todos,
 # agregar, actualizar, eliminar), o en SQLAlchemy directo si no los tiene.
+import math
 from datetime import datetime
 from enum import Enum as PythonEnum
 
@@ -46,6 +47,40 @@ def parsear_fecha_hora(valor):
     raise ValueError(f"Fecha y hora invalida: '{valor}'")
 
 
+MAX_TEXTO = 5000
+MAX_NUMERO = 999_999_999_999  # lo que cabe en Numeric(14, 2)
+
+
+def validar_valor(nombre_campo, tipo, valor):
+    """Revisa y convierte un texto o un numero, igual para el formulario y para
+    la importacion. Lanza ValueError con el mensaje para el usuario."""
+    if isinstance(valor, (dict, list)):
+        raise ValueError(f"El campo '{nombre_campo}' tiene un formato invalido")
+    if isinstance(valor, str) and "\x00" in valor:
+        raise ValueError(f"El campo '{nombre_campo}' tiene caracteres no permitidos")
+    if tipo == "number":
+        try:
+            numero = float(valor)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(f"El campo '{nombre_campo}' debe ser numerico") from exc
+        # "nan" e "inf" son float validos en Python, pero NaN pasa cualquier
+        # comparacion (un pago de NaN no "supera" ningun saldo).
+        if not math.isfinite(numero) or abs(numero) > MAX_NUMERO:
+            raise ValueError(f"El campo '{nombre_campo}' esta fuera del rango permitido")
+        if nombre_campo.endswith("_id"):
+            if numero != int(numero):
+                raise ValueError(f"El campo '{nombre_campo}' debe ser un numero entero")
+            return int(numero)
+        return numero
+    if tipo in ("text", "select") and isinstance(valor, (int, float)):
+        # Un codigo o serial "123" llega de Excel como numero. SQLite lo perdona;
+        # Postgres rechaza comparar texto con numero y la fila no se importaba.
+        valor = str(int(valor) if isinstance(valor, float) and valor.is_integer() else valor)
+    if isinstance(valor, str) and len(valor) > MAX_TEXTO:
+        raise ValueError(f"El campo '{nombre_campo}' supera los {MAX_TEXTO} caracteres")
+    return valor
+
+
 def normalizar_payload(configuracion, datos):
     # Recorre SOLO los campos definidos en el catalogo para ese tipo (ignora
     # cualquier clave extra que venga en `datos`), valida obligatoriedad y
@@ -62,24 +97,20 @@ def normalizar_payload(configuracion, datos):
                 continue  # no se incluye la clave: deja que el default del repositorio aplique
             raise HTTPException(status_code=400, detail=f"Falta el campo '{nombre_campo}'")
 
+        try:
+            valor = validar_valor(nombre_campo, configuracion_campo.get("tipo"), valor)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
         tipo_enum = enumeraciones.get(nombre_campo)
         if tipo_enum:
             try:
                 valor = tipo_enum(valor)  # castea el string recibido al Enum correspondiente
-            except ValueError as exc:
+            except (TypeError, ValueError) as exc:
                 opciones = ", ".join(item.value for item in tipo_enum)
                 raise HTTPException(
                     status_code=400,
                     detail=f"Valor invalido para '{nombre_campo}'. Usa: {opciones}",
-                ) from exc
-
-        if configuracion_campo.get("tipo") == "number":
-            try:
-                valor = float(valor)
-            except (TypeError, ValueError) as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"El campo '{nombre_campo}' debe ser numerico",
                 ) from exc
 
         if configuracion_campo.get("tipo") == "boolean":

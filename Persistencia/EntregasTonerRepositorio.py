@@ -26,7 +26,9 @@ class EntregasTonerRepositorio:
         if equipo is not None:
             valores["cliente_id"] = valores.get("cliente_id") or equipo.cliente_id
             valores["contrato_id"] = valores.get("contrato_id") or equipo.contrato_id
-        consumible = db.query(TipoInsumo).filter(TipoInsumo.id == valores.get("tipo_insumo_id")).first()
+        # Bloqueado hasta guardar: dos entregas a la vez no pueden sacar la misma unidad.
+        consumible = (db.query(TipoInsumo).filter(TipoInsumo.id == valores.get("tipo_insumo_id"))
+                      .populate_existing().with_for_update().first())
         valores["serial"] = equipo.numero_serie if equipo else None
         valores["referencia"] = (consumible.referencia or consumible.nombre) if consumible else None
         anterior = (

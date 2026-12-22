@@ -58,6 +58,10 @@ class EquiposRespaldoRepositorio:
             raise ErrorDeNegocio("El costo asociado no puede ser negativo.")
         db = sesion if sesion is not None else SessionLocal()
         try:
+            # Los dos equipos bloqueados (siempre en el mismo orden, para que dos
+            # peticiones no se esperen entre si): sin esto se prestaba dos veces.
+            db.query(Equipos.id).filter(Equipos.id.in_([equipo_principal_id, equipo_respaldo_id])).order_by(
+                Equipos.id).with_for_update().all()
             ya_respaldado = EquiposRespaldoRepositorio._asignacion_activa_de(db, equipo_principal_id)
             if ya_respaldado:
                 raise ErrorDeNegocio(

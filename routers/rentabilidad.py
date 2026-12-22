@@ -3,8 +3,8 @@
 # intercepte estas rutas.
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from Modulos.Permisos import verificar_permiso_escritura, verificar_permiso_lectura
 from Persistencia.ContratosRepositorio import ContratosRepositorio
@@ -18,15 +18,15 @@ class CalcularMesRequest(BaseModel):
     # False: si un contrato ya tiene rentabilidad guardada del periodo, se deja.
     # True: se actualiza con el calculo nuevo (ej. llego una factura tarde).
     recalcular: bool = False
-    margen_minimo: Optional[float] = None
-    margen_alto: Optional[float] = None
+    margen_minimo: Optional[float] = Field(None, ge=-1000, le=1000, allow_inf_nan=False)
+    margen_alto: Optional[float] = Field(None, ge=-1000, le=1000, allow_inf_nan=False)
 
 
 @router.get("/api/rentabilidad-calculada/{periodo}")
 async def previsualizar_rentabilidad_mes(
     periodo: str,
-    margen_minimo: Optional[float] = None,
-    margen_alto: Optional[float] = None,
+    margen_minimo: Optional[float] = Query(None, ge=-1000, le=1000, allow_inf_nan=False),
+    margen_alto: Optional[float] = Query(None, ge=-1000, le=1000, allow_inf_nan=False),
     usuario=Depends(get_current_user),
 ):
     """Rentabilidad de todos los contratos del periodo, SIN guardar."""
@@ -59,8 +59,8 @@ async def guardar_rentabilidad_mes(periodo: str, datos: CalcularMesRequest, usua
 async def rentabilidad_de_contrato(
     periodo: str,
     contrato_id: int,
-    margen_minimo: Optional[float] = None,
-    margen_alto: Optional[float] = None,
+    margen_minimo: Optional[float] = Query(None, ge=-1000, le=1000, allow_inf_nan=False),
+    margen_alto: Optional[float] = Query(None, ge=-1000, le=1000, allow_inf_nan=False),
     usuario=Depends(get_current_user),
 ):
     """Detalle de un contrato: desglose por tipo de costo y valores por pagina."""

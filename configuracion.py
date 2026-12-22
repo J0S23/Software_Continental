@@ -30,13 +30,36 @@ if not SECRET_KEY:
         "valor por defecto, porque firma las cookies de sesion y un valor "
         "conocido permite forjarlas."
     )
+if len(SECRET_KEY) < 32:
+    raise RuntimeError(
+        "CONTINENTAL_SECRET_KEY es muy corta (minimo 32 caracteres): una clave "
+        "adivinable permite forjar la sesion de cualquier usuario. Genera una con: "
+        'python -c "import secrets; print(secrets.token_hex(32))"'
+    )
+
+# "produccion" enciende lo que necesita HTTPS (cookie Secure, HSTS) y apaga la
+# documentacion de la API. En el computador de desarrollo se deja sin definir.
+ENTORNO = os.environ.get("CONTINENTAL_ENTORNO", "desarrollo").strip().lower()
+if ENTORNO not in ("desarrollo", "produccion"):
+    raise RuntimeError("CONTINENTAL_ENTORNO debe ser 'desarrollo' o 'produccion'.")
+PRODUCCION = ENTORNO == "produccion"
+# /docs muestra toda la API: apagada salvo que se pida, y nunca en produccion.
+MOSTRAR_DOCS = not PRODUCCION and os.environ.get("CONTINENTAL_DOCS") == "1"
 
 # Origenes permitidos para CORS. A diferencia de CONTINENTAL_SECRET_KEY, esta
 # si tiene un default (no rompe nada si falta): cubre el uso local actual
 # (frontend servido por la misma app en 127.0.0.1/localhost:5000).
-ORIGENES_PERMITIDOS = os.environ.get(
-    "CONTINENTAL_CORS_ORIGENS", "http://127.0.0.1:5000,http://localhost:5000"
-).split(",")
+ORIGENES_PERMITIDOS = [
+    origen.strip().rstrip("/")
+    for origen in (os.environ.get("CONTINENTAL_CORS_ORIGENS")
+                   or "http://127.0.0.1:5000,http://localhost:5000").split(",")
+    if origen.strip()
+]
+if "*" in ORIGENES_PERMITIDOS:
+    raise RuntimeError(
+        "CONTINENTAL_CORS_ORIGENS no puede ser '*': cualquier sitio web podria usar "
+        "la sesion de quien lo visite. Escribe los dominios exactos."
+    )
 
 # Umbrales de clasificacion de rentabilidad por contrato (paso 10, seccion 15
 # del documento). Margen = utilidad / ingreso sin IVA * 100.

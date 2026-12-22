@@ -37,3 +37,6 @@ Desktop.ini
 
 # Adjuntos subidos por los usuarios
 adjuntos/
+
+# Registro de la app (tambien los rotados: app.log.1, app.log.2...)
+logs/

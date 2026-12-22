@@ -17,7 +17,7 @@ def test_registro_valido_devuelve_pendiente_de_aprobacion(client):
     assert "pendiente de aprobación" in cuerpo["message"]
 
 
-def test_registro_email_duplicado_devuelve_400(client):
+def test_registro_email_duplicado_no_revela_que_la_cuenta_existe(client):
     datos = {
         "email": "duplicado@test.com",
         "contrasena": "Clave123!",
@@ -28,7 +28,8 @@ def test_registro_email_duplicado_devuelve_400(client):
     assert primera_respuesta.status_code == 200
 
     segunda_respuesta = client.post("/auth/registro", json=datos)
-    assert segunda_respuesta.status_code == 400
+    assert segunda_respuesta.status_code == 200
+    assert segunda_respuesta.json() == primera_respuesta.json()
 
 
 def test_registro_contrasena_debil_devuelve_422(client):

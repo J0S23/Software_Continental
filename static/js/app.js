@@ -31,6 +31,13 @@ function bindStaticEvents() {
     bind("loginForm", "submit", iniciarSesion);
     bind("registroForm", "submit", registrarUsuario);
     bind("logoutBtn", "click", () => cerrarSesion());
+    bind("cambiarClaveBtn", "click", () => abrirCambioClave());
+    bind("closeClaveBtn", "click", cerrarCambioClave);
+    bind("claveForm", "submit", cambiarClave);
+    $("claveDialog").addEventListener("close", () => {
+        // Con clave temporal el servidor no deja hacer nada mas: si la cierran con Escape, vuelve a abrirse.
+        if (state.usuario?.debe_cambiar_contrasena) mostrarDialog("claveDialog");
+    });
     bind("refreshBtn", "click", refrescarVistaActual);
     bind("periodInput", "change", () => {
         syncAutomationPeriod();

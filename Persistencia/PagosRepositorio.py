@@ -1,3 +1,4 @@
+import math
 from datetime import datetime
 
 from base_de_datos import SessionLocal
@@ -20,13 +21,16 @@ def _total_pagado(db, factura_id, excluir_pago_id=None):
 
 def _validar_pago(db, factura_id, valor, excluir_pago_id=None):
     """Revisa que la factura exista y no este anulada, y que el valor sea
-    positivo y no supere el saldo. Devuelve la factura."""
-    factura = db.query(Facturacion).filter(Facturacion.id == factura_id).first()
+    positivo y no supere el saldo. Devuelve la factura.
+
+    La factura queda bloqueada hasta guardar: sin eso, dos pagos a la vez veian
+    el mismo saldo y se cobraba dos veces."""
+    factura = db.query(Facturacion).filter(Facturacion.id == factura_id).with_for_update().first()
     if not factura:
         raise ErrorDeNegocio(f"La factura {factura_id} no existe.")
     if factura.estado_factura == EstadoFactura.ANULADA:
         raise ErrorDeNegocio(f"La factura {factura.numero_factura} esta anulada y no recibe pagos.")
-    if valor is None or valor <= 0:
+    if valor is None or not math.isfinite(valor) or valor <= 0:
         raise ErrorDeNegocio("El valor del pago debe ser mayor que cero.")
 
     saldo = (factura.total_facturado or 0) - _total_pagado(db, factura_id, excluir_pago_id)
