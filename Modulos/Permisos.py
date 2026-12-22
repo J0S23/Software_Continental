@@ -184,6 +184,17 @@ def ocultar_financiero(informe, usuario):
     }
 
 
+def puede_descartar_alertas(usuario):
+    return usuario.rol != RolUsuario.CONSULTA_LIMITADA
+
+
+def verificar_permiso_descartar_alertas(usuario):
+    """Descartar una alerta la oculta para TODA la empresa: quien solo consulta
+    no puede hacerlo."""
+    if not puede_descartar_alertas(usuario):
+        _negar(usuario, "descartar alertas")
+
+
 def puede_exportar(usuario):
     return _es_administrador(usuario) or usuario.rol in ROLES_EXPORTAR
 
@@ -211,11 +222,12 @@ def puede_aprobar_contratos(usuario):
 
 
 def es_aprobacion(estado_anterior, estado_nuevo):
-    """True si el cambio de estado aprueba el contrato (lo deja activo desde
-    prospecto, en aprobacion o sin estado; crearlo ya activo tambien cuenta)."""
+    """True si el cambio deja activo un contrato que no lo estaba, desde
+    CUALQUIER estado: si solo contaran prospecto y en aprobacion, bastaba con
+    guardarlo como "suspendido" y luego pasarlo a activo."""
     nuevo = (estado_nuevo or "").strip().lower()
     anterior = (estado_anterior or "").strip().lower()
-    return nuevo == "activo" and anterior in ESTADOS_POR_APROBAR
+    return nuevo == "activo" and anterior != "activo"
 
 
 def verificar_aprobacion_contrato(usuario, estado_anterior, estado_nuevo):
@@ -230,6 +242,7 @@ def permisos_de(usuario, tipos):
         "escritura": sorted(t for t in tipos if puede_escribir(t, usuario)),
         "historial": sorted(t for t in tipos if puede_ver_historial(t, usuario)),
         "eliminar": _es_administrador(usuario),
+        "descartar_alertas": puede_descartar_alertas(usuario),
         "ver_informes": puede_ver_informes(usuario),
         "exportar": puede_exportar(usuario),
         "aprobar_contratos": puede_aprobar_contratos(usuario),

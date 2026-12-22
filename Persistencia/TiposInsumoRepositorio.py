@@ -93,7 +93,9 @@ class TiposInsumoRepositorio:
     def descontar_stock(db, tipo_insumo_id, cantidad):
         """Resta 'cantidad' del stock (negativa = devolver) y ajusta el estado.
         Va en la sesion de la entrega para que todo quede en la misma transaccion."""
-        tipo = db.query(TipoInsumo).filter(TipoInsumo.id == tipo_insumo_id).first()
+        # Bloqueado hasta guardar, para que dos entregas a la vez descuenten las dos.
+        tipo = (db.query(TipoInsumo).filter(TipoInsumo.id == tipo_insumo_id)
+                .populate_existing().with_for_update().first())
         if tipo is None:
             return None
         tipo.stock_disponible = round((tipo.stock_disponible or 0) - (cantidad or 0), 4)

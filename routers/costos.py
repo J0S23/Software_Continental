@@ -4,6 +4,7 @@
 # este tiene una ruta comodin de 2 segmentos (/api/{tipo}/{id}).
 from fastapi import APIRouter, Depends
 
+from Modulos.Permisos import verificar_permiso_lectura
 from routers.auth import get_current_user
 from Servicio.costos_estandar import resumen
 
@@ -12,4 +13,5 @@ router = APIRouter()
 
 @router.get("/api/costos/estandar")
 def ver_costos_estandar(usuario=Depends(get_current_user)):
+    verificar_permiso_lectura("costos_estandar", usuario)
     return resumen()

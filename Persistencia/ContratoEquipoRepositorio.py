@@ -4,6 +4,7 @@ from base_de_datos import SessionLocal
 from errores import ErrorDeNegocio
 from Modulos.ContratoEquipo import ContratoEquipo
 from Modulos.Contratos import Contratos
+from Modulos.Equipos import Equipos
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 
 
@@ -50,6 +51,13 @@ class ContratoEquipoRepositorio:
 
         db = sesion if sesion is not None else SessionLocal()
         try:
+            # Con el equipo bloqueado se repite la revision: dos asignaciones a la
+            # vez dejaban el mismo equipo en dos contratos.
+            db.query(Equipos.id).filter(Equipos.id == equipo_id).with_for_update().first()
+            if db.query(ContratoEquipo.id).filter(
+                ContratoEquipo.equipo_id == equipo_id, ContratoEquipo.estado_actual == "activo",
+            ).first():
+                raise ErrorDeNegocio(f"El equipo {equipo_id} ya esta asignado a un contrato.")
             contrato = db.get(Contratos, contrato_id)
             cliente_id = contrato.cliente_id if contrato else None
             nueva_asignacion = ContratoEquipo(

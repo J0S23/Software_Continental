@@ -123,7 +123,7 @@ Si la app ya arranco sobre la base vacia (`crear_tablas()` crea las tablas pero 
 
 **Bases anteriores al paso 23:** las 14 migraciones viejas se juntaron en la migracion base, que conserva el id de la ultima (`f6d9e4a7b58c`). Una base que ya estaba en `f6d9e4a7b58c` sigue normal con `alembic upgrade head`. Una base en una version mas vieja debe subir primero a `f6d9e4a7b58c` con el codigo de main anterior al paso 23. La migracion `a8b0e6c9d17f` se detiene sin cambiar nada si hay registros obligatorios que apuntan a datos inexistentes (por ejemplo pagos de una factura borrada) y dice cuales son.
 
-5. Crear el usuario administrador: `python crear_admin_inicial.py`.
+5. Crear el usuario administrador: `python crear_admin_inicial.py`. Si ese administrador olvida su contraseña y no hay otro que se la restablezca: `python crear_admin_inicial.py --restablecer`.
 
 ### Pruebas con PostgreSQL
 
@@ -136,6 +136,10 @@ TEST_DATABASE_URL=postgresql+psycopg://continental:TU_CLAVE@localhost:5432/conti
 En PowerShell: `$env:TEST_DATABASE_URL="..."; pytest`.
 
 ### Al desplegar
+
+- `CONTINENTAL_ENTORNO=produccion` cuando el servidor ya tenga HTTPS. Enciende la cookie `Secure` y HSTS, y apaga `/docs`.
+- El proxy (Caddy, nginx) debe pasar la cabecera `Host` original: la app la compara con `Origin` para rechazar peticiones de otros sitios.
+- Si el proxy corre en otra maquina o contenedor, define `FORWARDED_ALLOW_IPS` con su IP al arrancar uvicorn. Sin eso, el limite de intentos ve a todos los usuarios como si fueran uno solo. Nunca uses `*` si la app se puede alcanzar sin pasar por el proxy.
 
 - Solo el servidor de la aplicacion debe poder llegar a Postgres; los usuarios entran por la aplicacion, no a la base.
 - `CONTINENTAL_SECRET_KEY` debe ser la misma en todas las instancias de la app.

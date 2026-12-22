@@ -17,6 +17,8 @@ async function apiJson(url, options = {}) {
         ? await response.json()
         : { detail: await response.text() };
 
+    if (response.status === 401 && !url.startsWith("/auth/login")) sesionPerdida();
+
     if (!response.ok || data.success === false) {
         throw new Error(data.detail || data.error || "No se pudo completar la operación");
     }

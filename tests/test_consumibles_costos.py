@@ -277,17 +277,19 @@ def test_api_consumibles_entregas_y_costos_estandar(client):
     campos = {c["nombre"]: c for c in client.get("/api/configuracion").json()["entregas_toner"]}
     assert campos["serial"]["solo_lectura"] is True and campos["serial"]["requerido"] is False
 
-    costos = client.get("/api/costos?limit=100000").json()
+    costos = client.get("/api/costos?limit=500").json()
     fila = next(c for c in costos["datos"] if c["generado_desde"] == f"Entrega de toner {registro['id']}")
     assert fila["valor_total"] == 100_000
     assert client.put(f"/api/costos/{fila['id']}", json={**fila, "valor_total": 1}).status_code == 400  # se corrige en la entrega
 
-    # Costos estandar: los ve cualquiera, los edita Subgerencia financiera.
+    # Costos estandar: los lee la gerencia (Permisos.PERMISOS_LECTURA) y los edita Subgerencia financiera.
+    assert client.post("/api/costos_estandar", json={"clave": "visita_tecnica", "valor": "1"}).status_code == 403
+    assert client.get("/api/costos/estandar").status_code == 403
+    _login(client, "finanzas.resumen@test.com", RolUsuario.SUBGERENCIA_FINANCIERA)
     resumen = client.get("/api/costos/estandar").json()
     assert {c["clave"] for c in resumen["costos_estandar"]} >= {"visita_tecnica", "costo_por_pagina"}
     toner = next(t for t in resumen["toner_por_referencia"] if t["tipo_insumo_id"] == consumible["id"])
     assert toner["costo_promedio_entregas"] == 50_000
-    assert client.post("/api/costos_estandar", json={"clave": "visita_tecnica", "valor": "1"}).status_code == 403
 
 
 def test_api_costo_automatico_no_se_edita_desde_costos(client):

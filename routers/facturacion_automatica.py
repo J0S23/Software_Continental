@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from Modulos.enums import EmpresaFacturadora, EstadoFactura
 from Modulos.Permisos import verificar_permiso_escritura, verificar_permiso_lectura
@@ -13,7 +13,7 @@ router = APIRouter()
 
 
 class GenerarFacturacionRequest(BaseModel):
-    numero_factura: str
+    numero_factura: str = Field(min_length=1, max_length=60, pattern=r"^[^\x00-\x1f]+$")
     fecha_factura: datetime
     estado_factura: EstadoFactura
     empresa_factura: Optional[EmpresaFacturadora] = None

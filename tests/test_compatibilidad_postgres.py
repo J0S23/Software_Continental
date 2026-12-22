@@ -47,6 +47,8 @@ def test_alembic_en_base_vacia_crea_tablas_y_queda_marcada(tmp_path):
     url = f"sqlite:///{tmp_path / 'vacia.db'}"
     _alembic(url, "upgrade", "head")
     assert "(head)" in _alembic(url, "current")
+    # Si a alembic/env.py le falta un modelo, la siguiente migracion automatica propone BORRAR su tabla.
+    _alembic(url, "check")
 
     # Bajar y volver a subir una migracion tambien queda guardado.
     _alembic(url, "downgrade", "-1")

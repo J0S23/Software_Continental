@@ -2,6 +2,7 @@
 # imprimir y firmar. El CRUD (crear = hacer el movimiento) va por el generico
 # /api/actas de routers/datos.py. Se registra ANTES de routers/datos.py.
 import io
+from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -16,6 +17,7 @@ from Persistencia.ClientesRepositorio import ClientesRepositorio
 from Persistencia.ContratosRepositorio import ContratosRepositorio
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 from routers.auth import get_current_user
+from seguridad import descarga
 from Servicio.reglas_actas import CAMBIO, INSTALACION, RETIRO
 
 router = APIRouter()
@@ -102,7 +104,7 @@ def pdf_acta(acta):
     doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=2 * cm, bottomMargin=2 * cm)
     estilos = getSampleStyleSheet()
     celda = estilos["BodyText"]
-    tabla = Table([[etiqueta, Paragraph(valor, celda)] for etiqueta, valor in filas_acta(acta)],
+    tabla = Table([[etiqueta, Paragraph(escape(valor), celda)] for etiqueta, valor in filas_acta(acta)],
                   colWidths=[6 * cm, 11 * cm])
     tabla.setStyle(TableStyle([
         ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
@@ -137,5 +139,5 @@ async def descargar_acta_pdf(acta_id: int, usuario=Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Acta no encontrada")
     return StreamingResponse(
         pdf_acta(acta), media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{acta.numero_acta}.pdf"'},
+        headers=descarga(f"{acta.numero_acta or f'acta_{acta.id}'}.pdf"),
     )

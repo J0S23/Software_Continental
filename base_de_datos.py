@@ -2,11 +2,13 @@
 # de la que heredan todos los modelos ORM del proyecto. Tambien centraliza la
 # configuracion de logging de toda la app (ver `logger` mas abajo).
 import logging
+import math
 import os
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import Numeric, create_engine, event
+from sqlalchemy import Numeric, create_engine, event, func, select
 from sqlalchemy.orm import declarative_base, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
@@ -25,7 +27,8 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     handlers=[
-        logging.FileHandler(RUTA_LOGS / "app.log", encoding="utf-8"),
+        # Rota a los 5 MB y guarda 5 archivos: el log no puede llenar el disco.
+        RotatingFileHandler(RUTA_LOGS / "app.log", maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8"),
         logging.StreamHandler(),
     ],
 )
@@ -77,7 +80,12 @@ class _Decimal(TypeDecorator):
     def process_bind_param(self, value, dialect):
         if value is None or value == "":
             return None
-        return round(float(value), self.impl.scale)
+        value = float(value)
+        if not math.isfinite(value):
+            # NaN pasa cualquier comparacion ("NaN > saldo" es falso) y danaria
+            # las sumas de todos los informes.
+            raise ValueError("El valor debe ser un numero finito")
+        return round(value, self.impl.scale)
 
 
 class Dinero(_Decimal):
@@ -93,6 +101,15 @@ class PrecioPorPagina(_Decimal):
 
     def __init__(self):
         super().__init__(14, 4, asdecimal=False)
+
+
+def reservar_turno(db, clave):
+    """Hace esperar a otra transaccion que pida la misma clave hasta que esta
+    termine. Para reglas de "no repetido" que revisan antes de guardar: sin
+    esto, dos peticiones a la vez revisan, no ven nada y guardan las dos.
+    SQLite no lo necesita: solo deja escribir a uno."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtext(clave))))
 
 
 def crear_tablas():

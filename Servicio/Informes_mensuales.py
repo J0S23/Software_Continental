@@ -10,6 +10,7 @@ El consumo de paginas sale siempre del mismo calculo que la facturacion
 informe nunca muestre paginas distintas a las que se cobran.
 """
 
+import re
 from datetime import datetime, timedelta
 
 from base_de_datos import SessionLocal
@@ -45,14 +46,17 @@ TIPOS_COSTO_TECNICOS = [
 
 def _parse_periodo(periodo):
     """Convierte 'MM-YYYY' (o 'YYYY-MM') en (mes, anio) como enteros."""
+    # fullmatch con [0-9]: int() tambien acepta espacios y digitos de otros alfabetos.
     partes = periodo.replace("/", "-").split("-")
-    if len(partes) != 2:
+    if len(partes) != 2 or not all(re.fullmatch("[0-9]{1,4}", parte) for parte in partes):
         raise ValueError(f"Periodo invalido: '{periodo}'. Se espera formato 'MM-YYYY'.")
 
     primero, segundo = int(partes[0]), int(partes[1])
-    if primero > 12:
-        return segundo, primero  # vino como YYYY-MM
-    return primero, segundo  # MM-YYYY
+    # vino como YYYY-MM o como MM-YYYY
+    mes, anio = (segundo, primero) if primero > 12 else (primero, segundo)
+    if not 1 <= mes <= 12 or anio < 1:
+        raise ValueError(f"Periodo invalido: '{periodo}'. El mes debe ir de 01 a 12.")
+    return mes, anio
 
 
 def _en_periodo(fecha, mes, anio):
@@ -441,6 +445,7 @@ def informe_cartera(periodo, empresa=None):
     La cartera es acumulada: muestra todo lo que se debe HOY, no solo lo
     facturado en el periodo (una factura de hace tres meses sin pagar sigue
     siendo cartera). El periodo queda en la respuesta como referencia del informe."""
+    _parse_periodo(periodo)  # no filtra nada, pero va en el titulo y en el nombre del PDF
     compromisos_por_cliente = {}
     for compromiso in compromisos_evaluados():
         compromisos_por_cliente.setdefault(compromiso["cliente_id"], []).append(compromiso)

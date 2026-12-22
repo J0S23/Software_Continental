@@ -23,6 +23,7 @@ import catalogo_modelos  # noqa: F401 - registra los 17 modelos del catalogo gen
 from Modulos.Historial import Historial  # noqa: F401
 from Modulos.Adjuntos import Adjunto  # noqa: F401
 from Modulos.AlertaEstado import AlertaEstado  # noqa: F401
+from Modulos.IntentosAcceso import IntentoAcceso  # noqa: F401
 
 # Los mismos 4 imports "huerfanos" que ya tiene app.py (ver comentario ahi):
 # no se usan directamente aqui tampoco, solo para que SQLAlchemy los registre.

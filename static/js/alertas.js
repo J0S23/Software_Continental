@@ -71,7 +71,7 @@ function alertElement(alerta, withActions) {
         actions.append(
             actionButton(alerta.leida ? "Marcar no leída" : "Marcar leída", () => actualizarEstadoAlerta(alerta, { leida: !alerta.leida }), "ghost"),
             actionButton(alerta.guardada ? "Quitar guardado" : "Guardar", () => actualizarEstadoAlerta(alerta, { guardada: !alerta.guardada }), "secondary"),
-            actionButton(alerta.descartada ? "Restaurar" : "Descartar", () => actualizarEstadoAlerta(alerta, { descartada: !alerta.descartada }), alerta.descartada ? "secondary" : "ghost")
+            ...(state.permisos?.descartar_alertas ? [actionButton(alerta.descartada ? "Restaurar" : "Descartar", () => actualizarEstadoAlerta(alerta, { descartada: !alerta.descartada }), alerta.descartada ? "secondary" : "ghost")] : [])
         );
         item.appendChild(actions);
     }
