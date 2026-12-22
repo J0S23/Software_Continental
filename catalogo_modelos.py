@@ -420,6 +420,11 @@ CATALOGO_DATOS = {
             campo("frecuencia_preventivo", "Frecuencia de preventivo", requerido=False),
             campo("estado", "Estado", "select",
                   ["programado", "realizado", "pendiente", "reprogramado", "cancelado"], requerido=False),
+            campo("toner_revisado", "Toner revisado", "boolean", ["Si", "No"], requerido=False),
+            campo("estado_equipo_despues", "Estado del equipo despues", "select", ESTADOS_FINALES_EQUIPO, requerido=False),
+            campo("recomendaciones_tecnicas", "Recomendaciones tecnicas", requerido=False),
+            campo("firma_cliente", "Firma del cliente (nombre de quien firma)", requerido=False),
+            campo("evidencia", "Evidencia (enlace o descripcion; fotos en Adjuntos)", requerido=False),
             campo("observaciones", "Observaciones", requerido=False),
         ],
     },
@@ -619,6 +624,13 @@ CATALOGO_DATOS = {
         campo("fecha_estimada_retiro", "Fecha estimada de retiro", "date", requerido=False),
         campo("costo_asociado", "Costo asociado (vacio = depreciacion estimada)", "number", requerido=False),
         campo("observaciones", "Observaciones", requerido=False),
+        # Se llenan al crear y al devolver el respaldo (POST /api/equipos-respaldo/{id}/finalizar).
+        campo("estado_asignacion", "Estado de la asignacion", solo_lectura=True),
+        campo("fecha_instalacion", "Fecha de instalacion", "date", solo_lectura=True),
+        campo("fecha_real_retiro", "Fecha real de retiro", "date", solo_lectura=True),
+        campo("contador_final_respaldo", "Contador final", "number", solo_lectura=True),
+        campo("estado_equipo_principal", "Estado del equipo principal", solo_lectura=True),
+        campo("estado_respaldo_retiro", "Estado del respaldo al retiro", solo_lectura=True),
     ],
 },
     "usuarios": {
@@ -678,6 +690,7 @@ CATALOGO_DATOS = {
             campo("costo_por_pagina", "Costo por pagina", "number", requerido=False),
             campo("clasificacion", "Clasificacion", "select",
                   ["alta", "media", "baja", "perdida", "sin_datos"], requerido=False),
+            campo("accion_sugerida", "Accion sugerida", solo_lectura=True),
         ],
     },
 }

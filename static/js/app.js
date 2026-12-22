@@ -80,4 +80,6 @@ function bindStaticEvents() {
     bind("closeAdjuntosBtn", "click", cerrarAdjuntos);
     bind("adjuntosForm", "submit", subirAdjunto);
     bind("closeHistoryBtn", "click", cerrarHistorial);
+    bind("closeDevolucionBtn", "click", cerrarDevolucion);
+    bind("devolucionForm", "submit", devolverRespaldo);
 }

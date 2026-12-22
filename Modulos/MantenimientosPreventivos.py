@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
 from datetime import datetime
 from base_de_datos import Base, engine
 from Modulos.periodo import sincronizar_periodo_num
@@ -28,6 +28,12 @@ class MantenimientoPreventivo(Base):
     frecuencia_preventivo = Column(String, nullable=True)
     # programado | realizado | pendiente | reprogramado | cancelado
     estado = Column(String, default="programado")
+    # Seccion 13.1: como quedo el equipo y quien recibio la visita.
+    toner_revisado = Column(Boolean, nullable=True)
+    estado_equipo_despues = Column(String, nullable=True)
+    recomendaciones_tecnicas = Column(String, nullable=True)
+    firma_cliente = Column(String, nullable=True)  # nombre de quien firma; la firma escaneada va en Adjuntos
+    evidencia = Column(String, nullable=True)
     observaciones = Column(String, nullable=True)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 

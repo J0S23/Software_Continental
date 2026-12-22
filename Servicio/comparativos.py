@@ -357,11 +357,47 @@ def _equipos_del_contrato(datos, contrato_id, periodo):
     }
 
 
-def _rentabilidad_por_equipo(datos, periodo):
+def paginas_por_cliente(periodos):
+    """[{cliente_id: paginas B/N + color}] de cada periodo, con el mismo consumo
+    que factura el sistema (seccion 18.2)."""
+    datos = _Datos(None)
+    serie = []
+    for periodo in periodos:
+        por_cliente = {}
+        for contrato_id in datos.contratos_con_lectura(periodo):
+            f = datos.facturacion(contrato_id, periodo)
+            paginas = (f.get("consumo_bn") or 0) + (f.get("consumo_color") or 0)
+            if paginas:
+                por_cliente[f["cliente_id"]] = por_cliente.get(f["cliente_id"], 0) + paginas
+        serie.append(por_cliente)
+    return serie
+
+
+def rentabilidad_de_equipo(periodo, equipo_id):
+    """{"ingreso", "costo", "utilidad", "margen"} de UN equipo en el mes, con el
+    mismo reparto que los rankings. None si no estuvo en ningun contrato."""
+    from Servicio.RentabilidadAutomatica import calcular_rentabilidad
+    datos = _Datos(None)
+    ids_contratos = {
+        a.contrato_id for a in datos.asignaciones
+        if a.equipo_id == equipo_id and equipo_id in _equipos_del_contrato(datos, a.contrato_id, periodo)
+    } | {c.contrato_id for c in datos.costos if c.equipo_id == equipo_id and c.periodo == periodo and c.contrato_id}
+    if not ids_contratos:
+        return None
+    calculos = [calcular_rentabilidad(c, periodo) for c in sorted(ids_contratos)]
+    fila = _rentabilidad_por_equipo(datos, periodo, calculos).get(equipo_id, {"ingreso": 0, "costo": 0})
+    ingreso, costo = round(fila["ingreso"], 2), round(fila["costo"], 2)
+    utilidad = round(ingreso - costo, 2)
+    return {"ingreso": ingreso, "costo": costo, "utilidad": utilidad,
+            "margen": round(utilidad / ingreso * 100, 2) if ingreso else None}
+
+
+def _rentabilidad_por_equipo(datos, periodo, calculos=None):
     """{equipo_id: {"ingreso", "costo"}} del periodo, repartiendo cada contrato
-    entre sus equipos (ver el comentario del inicio del modulo)."""
+    entre sus equipos (ver el comentario del inicio del modulo). Con 'calculos'
+    solo reparte esos contratos."""
     por_equipo = {}
-    for calculo in datos.rentabilidad(periodo):
+    for calculo in datos.rentabilidad(periodo) if calculos is None else calculos:
         contrato_id = calculo["contrato_id"]
         costos = [c for c in datos.costos if c.contrato_id == contrato_id and c.periodo == periodo]
         equipos = _equipos_del_contrato(datos, contrato_id, periodo)

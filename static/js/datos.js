@@ -71,6 +71,20 @@ function renderFormulario() {
         label.appendChild(crearControl(campo));
         fields.appendChild(label);
     });
+
+    if (state.editingId) {
+        // No es un campo del registro: queda en el historial junto a cada cambio.
+        const label = document.createElement("label");
+        label.className = "field";
+        label.htmlFor = "motivoCambio";
+        const input = document.createElement("input");
+        input.className = "input";
+        input.type = "text";
+        input.id = "motivoCambio";
+        input.placeholder = "Queda en el historial";
+        label.append(document.createTextNode("Motivo del cambio (opcional)"), input);
+        fields.appendChild(label);
+    }
 }
 
 function crearControl(campo) {
@@ -120,6 +134,7 @@ async function guardarRegistro(event) {
     });
 
     const editando = Boolean(state.editingId);
+    if (editando) payload.motivo_cambio = $("motivoCambio")?.value || "";
     const url = editando ? `/api/${state.tipoActual}/${state.editingId}` : `/api/${state.tipoActual}`;
     const method = editando ? "PUT" : "POST";
 
@@ -211,6 +226,9 @@ function renderTabla() {
             botones.unshift(actionButton("Aprobar", () => aprobarContrato(item)));
         }
         if (state.tipoActual === "lecturas") botones.unshift(...botonesLectura(item, rol));
+        if (state.tipoActual === "equipos_respaldo" && puedeEscribirTipo && item.estado_asignacion !== "devuelto") {
+            botones.unshift(actionButton("Devolver", () => abrirDevolucion(item)));
+        }
         if (state.tipoActual === "actas") botones.unshift(anchor("PDF", `/api/actas/${item.id}/pdf`));
         if (puedeBorrar) botones.push(actionButton("Eliminar", () => eliminarRegistro(item.id), "danger"));
 
@@ -333,6 +351,42 @@ async function abrirCalculoLectura(item) {
     }
 }
 
+// ---------------------------------------------------------------------
+// Equipos de respaldo (sección 14): devolver el respaldo.
+// ---------------------------------------------------------------------
+
+function abrirDevolucion(item) {
+    state.respaldoPorDevolver = item.id;
+    $("devolucionForm").reset();
+    $("devolucionContext").textContent =
+        `Equipo principal ${item.equipo_principal_id} · respaldo ${item.equipo_respaldo_id} · contador inicial ${item.contador_inicial_respaldo ?? "N/D"}`;
+    mostrarDialog("devolucionDialog");
+}
+
+function cerrarDevolucion() {
+    $("devolucionDialog").close();
+}
+
+async function devolverRespaldo(event) {
+    event.preventDefault();
+    const contador = $("devolucionContador").value;
+    try {
+        const data = await apiJson(`/api/equipos-respaldo/${state.respaldoPorDevolver}/finalizar`, {
+            method: "POST",
+            body: JSON.stringify({
+                contador_final: contador === "" ? null : Number(contador),
+                estado_equipo_principal: $("devolucionPrincipal").value || null,
+                estado_respaldo_retiro: $("devolucionRespaldo").value || null,
+            }),
+        });
+        cerrarDevolucion();
+        mostrarToast(`${data.message}. Costo: ${moneda(data.costo_asociado)}`, "success");
+        await obtenerDatos();
+    } catch (error) {
+        mostrarToast(error.message, "error");
+    }
+}
+
 function registrosFiltrados() {
     const query = normalizarTexto($("recordSearch").value);
     if (!query) return state.registros;
@@ -344,6 +398,8 @@ function obtenerColumnasTabla() {
     const prioridad = [
         "nombre", "numero_contrato", "numero_serie", "cliente_id", "contrato_id", "equipo_id",
         "periodo", "estado_cliente", "estado_contrato", "estado_equipo", "estado_factura", "estado_lectura", "estado",
+        "equipo_principal_id", "equipo_respaldo_id", "estado_asignacion", "fecha_real_retiro",
+        "clasificacion", "accion_sugerida",
         "monto", "total_facturado", "valor_total",
         "referencia", "stock_disponible", "generado_desde",
     ];
@@ -427,7 +483,7 @@ function actualizarControlesImportacion() {
     $("exportCurrentBtn").hidden = !puedeExportar();
     $("importTypeLabel").textContent = habilitado
         ? `Carga masiva de ${state.tipos[tipo]}`
-        : "Importación disponible para clientes, equipos y lecturas";
+        : "Tu rol no puede importar este tipo de dato";
 }
 
 function exportarTipoActual() {
@@ -647,6 +703,11 @@ async function abrirHistorial(item) {
             const values = document.createElement("p");
             values.textContent = entry.campo ? `${entry.valor_anterior ?? "N/D"} → ${entry.valor_nuevo ?? "N/D"}` : "Registro creado o eliminado";
             row.append(title, meta, values);
+            if (entry.motivo) {
+                const motivo = document.createElement("p");
+                motivo.textContent = `Motivo: ${entry.motivo}`;
+                row.appendChild(motivo);
+            }
             list.appendChild(row);
         });
     } catch (error) {

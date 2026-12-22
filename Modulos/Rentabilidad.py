@@ -26,6 +26,8 @@ class Rentabilidad(Base):
     ingreso_por_pagina = Column(Float, nullable=True)
     costo_por_pagina = Column(Float, nullable=True)
     clasificacion = Column(String, nullable=True)  # alta / media / baja / perdida / sin_datos
+    # Seccion 15.3: en_observacion / para_renegociar / para_finalizar (None = ninguna).
+    accion_sugerida = Column(String, nullable=True)
     desglose_costos = Column(Text, nullable=True)  # JSON {tipo_costo: valor}
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 

@@ -27,6 +27,15 @@ PERDIDA = "perdida"
 SIN_DATOS = "sin_datos"
 CLASIFICACIONES = [ALTA, MEDIA, BAJA, PERDIDA, SIN_DATOS]
 
+# Seccion 15.3: ademas del margen, que hacer con el contrato. El documento no
+# da la regla; esta es un punto de partida y se ajusta aqui.
+EN_OBSERVACION = "en_observacion"
+PARA_RENEGOCIAR = "para_renegociar"
+PARA_FINALIZAR = "para_finalizar"
+ACCIONES = [EN_OBSERVACION, PARA_RENEGOCIAR, PARA_FINALIZAR]
+MESES_PARA_RENEGOCIAR = 2  # meses seguidos con rentabilidad baja o perdida
+MESES_PARA_FINALIZAR = 3   # meses seguidos con perdida
+
 
 def umbrales(margen_minimo=None, margen_alto=None):
     """Umbrales a usar: los del .env salvo que se pidan otros. El alto nunca
@@ -50,6 +59,33 @@ def clasificar(ingreso, utilidad, margen, margen_minimo, margen_alto):
     if margen < margen_alto:
         return MEDIA
     return ALTA
+
+
+def _periodo_anterior(periodo):
+    inicio, _ = _limites_periodo(periodo)
+    mes, anio = inicio.month, inicio.year
+    return f"12-{anio - 1}" if mes == 1 else f"{mes - 1:02d}-{anio}"
+
+
+def accion_sugerida(contrato_id, periodo, clasificacion):
+    """en_observacion (primer mes con rentabilidad baja o perdida),
+    para_renegociar (MESES_PARA_RENEGOCIAR seguidos) o para_finalizar
+    (MESES_PARA_FINALIZAR seguidos con perdida). None si el contrato va bien.
+
+    Los meses anteriores salen de la rentabilidad GUARDADA; un mes sin guardar
+    corta la racha, para no sugerir algo asi sin datos."""
+    if clasificacion not in (BAJA, PERDIDA):
+        return None
+    racha = [clasificacion]
+    while len(racha) < max(MESES_PARA_RENEGOCIAR, MESES_PARA_FINALIZAR):
+        periodo = _periodo_anterior(periodo)
+        guardados = RentabilidadRepositorio.obtener_por_contrato(contrato_id, periodo)
+        if not guardados or guardados[0].clasificacion not in (BAJA, PERDIDA):
+            break
+        racha.append(guardados[0].clasificacion)
+    if racha[:MESES_PARA_FINALIZAR] == [PERDIDA] * MESES_PARA_FINALIZAR:
+        return PARA_FINALIZAR
+    return PARA_RENEGOCIAR if len(racha) >= MESES_PARA_RENEGOCIAR else EN_OBSERVACION
 
 
 def _nombre_tipo(tipo):
@@ -137,6 +173,7 @@ def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=
         contrato = ContratosRepositorio.obtener_por_id(contrato_id)
         cliente_id = contrato.cliente_id if contrato else None
 
+    clasificacion = clasificar(ingreso_total, utilidad_bruta, margen, minimo, alto)
     return {
         "contrato_id": contrato_id,
         "cliente_id": cliente_id,
@@ -157,7 +194,8 @@ def calcular_rentabilidad(contrato_id, periodo, margen_minimo=None, margen_alto=
         # y costo por pagina estandar como referencia (None si no se definio).
         "depreciacion_estimada": depreciacion_estimada,
         "costo_por_pagina_estandar": estandar.get("costo_por_pagina") or None,
-        "clasificacion": clasificar(ingreso_total, utilidad_bruta, margen, minimo, alto),
+        "clasificacion": clasificacion,
+        "accion_sugerida": accion_sugerida(contrato_id, periodo, clasificacion),
         "total_facturas": len(facturas),
         "total_costos": len(costos),
     }
@@ -177,6 +215,7 @@ def _campos_registro(calculo):
         "ingreso_por_pagina": calculo["ingreso_por_pagina"],
         "costo_por_pagina": calculo["costo_por_pagina"],
         "clasificacion": calculo["clasificacion"],
+        "accion_sugerida": calculo["accion_sugerida"],
         "desglose_costos": json.dumps(calculo["costos_por_tipo"], ensure_ascii=False),
     }
 
@@ -258,6 +297,7 @@ def _resumen(calculos, margen_minimo, margen_alto):
         "utilidad_bruta": utilidad,
         "margen": round(utilidad / ingreso * 100, 2) if ingreso else 0,
         "por_clasificacion": por_clasificacion,
+        "por_accion": {a: sum(1 for c in calculos if c["accion_sugerida"] == a) for a in ACCIONES},
         "costos_por_tipo": costos_por_tipo,
         "contratos_baja_rentabilidad": por_clasificacion[BAJA] + por_clasificacion[PERDIDA],
         "paginas_bn": sum(c["paginas_bn"] or 0 for c in calculos),

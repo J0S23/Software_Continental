@@ -130,10 +130,10 @@ def detalle_lectura(lectura_id):
     }
 
 
-def _registrar_historial(sesion, lectura_id, accion, usuario_id, anterior, nuevo):
+def _registrar_historial(sesion, lectura_id, accion, usuario_id, anterior, nuevo, motivo=None):
     HistorialRepositorio.registrar(
         tipo_entidad="lecturas", entidad_id=lectura_id, accion=accion, usuario_id=usuario_id,
-        campo="estado_lectura", valor_anterior=anterior, valor_nuevo=nuevo, sesion=sesion,
+        campo="estado_lectura", valor_anterior=anterior, valor_nuevo=nuevo, motivo=motivo, sesion=sesion,
     )
 
 
@@ -198,7 +198,7 @@ def observar_lectura(lectura_id, usuario_id, motivo):
             lectura_id, OBSERVADA, sesion=sesion,
             motivo_observacion=motivo, validada_por_id=None, fecha_validacion=None,
         )
-        _registrar_historial(sesion, lectura_id, "observar", usuario_id, estado, OBSERVADA)
+        _registrar_historial(sesion, lectura_id, "observar", usuario_id, estado, OBSERVADA, motivo)
         sesion.commit()
         return actualizada
     except Exception:

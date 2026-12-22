@@ -2,11 +2,6 @@
 # requerimientos). Las funciones de calculo ya existen en
 # Servicio/Dashboard.py; este router solo las expone via HTTP.
 # Requieren sesion iniciada (mismo criterio que routers/informes.py).
-#
-# No se expone serie_consumo_paginas_por_cliente: esa funcion siempre
-# devuelve None (bloqueada, ver docstring de Servicio/Dashboard.py) porque
-# Equipos no tiene cliente_id/contrato_id historico por lectura. Exponerla
-# hoy solo daria un endpoint que nunca trae datos utiles.
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -21,6 +16,7 @@ from Servicio.Dashboard import (
     serie_rentabilidad_por_cliente,
     serie_cartera_por_edad,
     serie_correctivos_por_equipo,
+    serie_paginas_por_cliente,
     serie_toneres_por_cliente,
 )
 
@@ -97,5 +93,14 @@ async def obtener_toneres_por_cliente(periodo: str, meses: int = 6, usuario=Depe
     verificar_permiso_informes(usuario)
     try:
         return {"success": True, "serie": serie_toneres_por_cliente(periodo, meses)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/api/dashboard/{periodo}/paginas-por-cliente")
+async def obtener_paginas_por_cliente(periodo: str, meses: int = 6, usuario=Depends(get_current_user)):
+    verificar_permiso_informes(usuario)
+    try:
+        return {"success": True, "serie": serie_paginas_por_cliente(periodo, meses)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -2,7 +2,6 @@
 # firmada (no en el servidor), asi que no hace falta tabla de sesiones.
 import threading
 import time
-import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from itsdangerous import URLSafeTimedSerializer, BadSignature
@@ -14,6 +13,7 @@ from base_de_datos import logger
 from configuracion import SECRET_KEY, limiter
 from Modulos.enums import RolUsuario, EstadoAprobacion
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
+from Servicio.reglas_usuarios import errores_contrasena
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -81,18 +81,7 @@ class RegistroRequest(BaseModel):
     @field_validator("contrasena")
     @classmethod
     def validar_complejidad_contrasena(cls, valor):
-        errores = []
-        if len(valor) < 8:
-            errores.append("al menos 8 caracteres")
-        if not re.search(r"[A-Z]", valor):
-            errores.append("al menos una mayuscula")
-        if not re.search(r"[a-z]", valor):
-            errores.append("al menos una minuscula")
-        if not re.search(r"\d", valor):
-            errores.append("al menos un numero")
-        if not re.search(r"[^\w\s]", valor):
-            errores.append("al menos un caracter especial (ej. ! @ # $ %)")
-
+        errores = errores_contrasena(valor)
         if errores:
             raise ValueError(f"La contraseña debe tener {', '.join(errores)}")
 

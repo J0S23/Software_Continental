@@ -5,6 +5,7 @@ from errores import ErrorDeNegocio
 from Modulos.Equipos import Equipos
 from Modulos.EquiposRespaldo import EquipoRespaldo
 from Persistencia.EquiposRepositorio import EquiposRepositorio
+from Persistencia.HistorialRepositorio import HistorialRepositorio
 from Servicio import costos_estandar
 from Servicio.costos_automaticos import ORIGEN_RESPALDO, borrar, sincronizar_respaldo
 
@@ -112,17 +113,31 @@ class EquiposRespaldoRepositorio:
         return nueva_asignacion
 
     @staticmethod
-    def finalizar(asignacion_id, contador_final_respaldo=None, actualizar_estado_equipo=True):
-        """Cierra la asignacion cuando el equipo principal vuelve a servicio
-        y el respaldo se retira. No borra el registro (se conserva historial),
-        solo se marca como devuelto."""
+    def finalizar(asignacion_id, contador_final_respaldo=None, actualizar_estado_equipo=True,
+                  estado_equipo_principal=None, estado_respaldo_retiro=None, usuario_id=None):
+        """Cierra la asignacion cuando el respaldo se retira. No borra el
+        registro (se conserva historial), solo se marca como devuelto.
+
+        El respaldo vuelve a "de_respaldo". El principal vuelve a "instalado"
+        solo si quedo operativo (o no se dijo como quedo); si sigue danado se
+        queda "en_reparacion". Todo en una sola transaccion."""
         db = SessionLocal()
         try:
             asignacion = db.query(EquipoRespaldo).filter(EquipoRespaldo.id == asignacion_id).first()
             if not asignacion:
                 return None
+            if asignacion.estado_asignacion == "devuelto":
+                raise ErrorDeNegocio(f"La asignacion de respaldo {asignacion_id} ya fue devuelta.")
+            if (contador_final_respaldo is not None
+                    and contador_final_respaldo < (asignacion.contador_inicial_respaldo or 0)):
+                raise ErrorDeNegocio(
+                    f"El contador final ({contador_final_respaldo}) no puede ser menor que el inicial "
+                    f"({asignacion.contador_inicial_respaldo})."
+                )
 
             asignacion.estado_asignacion = "devuelto"
+            asignacion.estado_equipo_principal = estado_equipo_principal
+            asignacion.estado_respaldo_retiro = estado_respaldo_retiro
             asignacion.fecha_real_retiro = datetime.utcnow()
             if contador_final_respaldo is not None:
                 asignacion.contador_final_respaldo = contador_final_respaldo
@@ -130,18 +145,26 @@ class EquiposRespaldoRepositorio:
                 asignacion.costo_asociado = EquiposRespaldoRepositorio._estimar_costo(db, asignacion)
             sincronizar_respaldo(db, asignacion)
 
+            if actualizar_estado_equipo:
+                operativo = estado_equipo_principal in (None, "operativo", "operativo_con_observaciones")
+                EquiposRepositorio.actualizar(asignacion.equipo_respaldo_id, estado_equipo="de_respaldo", sesion=db)
+                EquiposRepositorio.actualizar(
+                    asignacion.equipo_principal_id,
+                    estado_equipo="instalado" if operativo else "en_reparacion", sesion=db,
+                )
+            if usuario_id is not None:
+                HistorialRepositorio.registrar(
+                    "equipos_respaldo", asignacion.id, "finalizar", usuario_id, campo="estado_asignacion",
+                    valor_anterior="activo", valor_nuevo="devuelto", sesion=db,
+                )
             db.commit()
             db.refresh(asignacion)
-            equipo_respaldo_id = asignacion.equipo_respaldo_id
-            equipo_principal_id = asignacion.equipo_principal_id
+            return asignacion
+        except Exception:
+            db.rollback()
+            raise
         finally:
             db.close()
-
-        if actualizar_estado_equipo:
-            EquiposRepositorio.actualizar(equipo_respaldo_id, estado_equipo="de_respaldo")
-            EquiposRepositorio.actualizar(equipo_principal_id, estado_equipo="instalado")
-
-        return asignacion
 
     @staticmethod
     def obtener_todos():

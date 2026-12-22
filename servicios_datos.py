@@ -160,7 +160,7 @@ def _valor_historial(valor):
     return str(valor)
 
 
-def _registrar_cambios_historial(tipo_entidad, entidad_id, registro_anterior, valores_nuevos, usuario_id, sesion=None):
+def _registrar_cambios_historial(tipo_entidad, entidad_id, registro_anterior, valores_nuevos, usuario_id, motivo=None, sesion=None):
     if not registro_anterior:
         return
     for nombre_campo, valor_nuevo in valores_nuevos.items():
@@ -175,6 +175,7 @@ def _registrar_cambios_historial(tipo_entidad, entidad_id, registro_anterior, va
             campo=nombre_campo,
             valor_anterior=_valor_historial(valor_anterior),
             valor_nuevo=_valor_historial(valor_nuevo),
+            motivo=motivo,
             sesion=sesion,
         )
 
@@ -224,7 +225,7 @@ def buscar_registro(modelo, registro_id):
         return sesion.get(modelo, registro_id)
 
 
-def actualizar_registro(modelo, registro_id, valores, usuario_id=None, tipo_entidad=None):
+def actualizar_registro(modelo, registro_id, valores, usuario_id=None, tipo_entidad=None, motivo=None):
     sesion = SesionLocal()
     sesion.expire_on_commit = False
     try:
@@ -232,12 +233,12 @@ def actualizar_registro(modelo, registro_id, valores, usuario_id=None, tipo_enti
         if hasattr(modelo, "actualizar"):
             obtener_por_id = getattr(modelo, "obtener_por_id", None)
             registro_anterior = obtener_por_id(registro_id) if obtener_por_id else None
-            _registrar_cambios_historial(tipo_entidad, registro_id, registro_anterior, valores, usuario_id, sesion=sesion)
+            _registrar_cambios_historial(tipo_entidad, registro_id, registro_anterior, valores, usuario_id, motivo, sesion=sesion)
             registro = modelo.actualizar(registro_id, sesion=sesion, **valores)
         else:
             registro = sesion.get(modelo, registro_id)
             if registro:
-                _registrar_cambios_historial(tipo_entidad, registro_id, registro, valores, usuario_id, sesion=sesion)
+                _registrar_cambios_historial(tipo_entidad, registro_id, registro, valores, usuario_id, motivo, sesion=sesion)
                 for nombre_campo, valor in valores.items():
                     setattr(registro, nombre_campo, valor)
 

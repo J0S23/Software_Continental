@@ -278,6 +278,18 @@
                                     </div>
                                     <div class="rank-box" id="toneresClienteChart"></div>
                                 </section>
+                                <section class="panel">
+                                    <div class="panel__head">
+                                        <div><p class="eyebrow">Consumo</p><h2>Páginas por cliente</h2></div>
+                                    </div>
+                                    <div class="rank-box" id="paginasClienteChart"></div>
+                                </section>
+                                <section class="panel">
+                                    <div class="panel__head">
+                                        <div><p class="eyebrow">Contratos</p><h2>Próximos a vencer</h2></div>
+                                    </div>
+                                    <div class="rank-box" id="contratosVencerChart"></div>
+                                </section>
                             </div>
                         </div>
                     </details>
@@ -636,6 +648,45 @@
         <div class="dialog__body">
             <p class="muted" id="historyContext"></p>
             <div class="stack" id="historyList"></div>
+        </div>
+    </dialog>
+
+    <dialog class="dialog" id="devolucionDialog">
+        <div class="dialog__head">
+            <div>
+                <p class="eyebrow">Equipos de respaldo</p>
+                <h2>Devolver respaldo</h2>
+            </div>
+            <button type="button" class="icon-btn" id="closeDevolucionBtn" aria-label="Cerrar">×</button>
+        </div>
+        <div class="dialog__body">
+            <p class="muted" id="devolucionContext"></p>
+            <form id="devolucionForm" class="form-stack">
+                <label class="field">Contador final del respaldo<input class="input" type="number" min="0" step="1" id="devolucionContador"></label>
+                <label class="field">
+                    Estado del equipo principal
+                    <select class="select" id="devolucionPrincipal" required>
+                        <option value="">Selecciona</option>
+                        <option value="operativo">Operativo</option>
+                        <option value="operativo_con_observaciones">Operativo con observaciones</option>
+                        <option value="en_reparacion">En reparación</option>
+                        <option value="requiere_cambio">Requiere cambio</option>
+                        <option value="fuera_de_servicio">Fuera de servicio</option>
+                    </select>
+                </label>
+                <label class="field">
+                    Estado del respaldo al retiro
+                    <select class="select" id="devolucionRespaldo">
+                        <option value="">Selecciona</option>
+                        <option value="optimo">Óptimo</option>
+                        <option value="bueno">Bueno</option>
+                        <option value="regular">Regular</option>
+                        <option value="critico">Crítico</option>
+                        <option value="no_apto_para_renta">No apto para renta</option>
+                    </select>
+                </label>
+                <button type="submit" class="btn btn--primary">Devolver respaldo</button>
+            </form>
         </div>
     </dialog>
 

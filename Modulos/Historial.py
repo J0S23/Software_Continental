@@ -17,6 +17,8 @@ class Historial(Base):
     campo = Column(String, nullable=True)
     valor_anterior = Column(String, nullable=True)
     valor_nuevo = Column(String, nullable=True)
+    # Por que se hizo el cambio, cuando el usuario lo escribe (seccion 21).
+    motivo = Column(String, nullable=True)
     usuario_id = Column(Integer)
     fecha = Column(DateTime, default=datetime.utcnow)
 
