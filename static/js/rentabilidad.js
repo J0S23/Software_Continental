@@ -12,6 +12,12 @@ const ETIQUETAS_CLASIFICACION = {
     sin_datos: "Sin datos",
 };
 
+const ETIQUETAS_ACCION = {
+    en_observacion: "En observación",
+    para_renegociar: "Para renegociar",
+    para_finalizar: "Para finalizar",
+};
+
 function syncRentabilidadPanel() {
     const panel = $("rentabilidadAutomationPanel");
     if (!panel) return;
@@ -81,6 +87,8 @@ function renderRentabilidadMes(data) {
         ["Alta / Media", `${conteo.alta || 0} / ${conteo.media || 0}`],
         ["Baja / Pérdida", `${conteo.baja || 0} / ${conteo.perdida || 0}`],
         ["Sin datos", conteo.sin_datos || 0],
+        ["Observar / Renegociar / Finalizar", ["en_observacion", "para_renegociar", "para_finalizar"]
+            .map((accion) => resumen.por_accion?.[accion] || 0).join(" / ")],
     ].forEach(([label, value]) => summary.appendChild(keyValue(label, value)));
     container.appendChild(summary);
 
@@ -101,7 +109,7 @@ function renderRentabilidadMes(data) {
     const table = document.createElement("table");
     const head = document.createElement("thead");
     const headRow = document.createElement("tr");
-    ["Contrato", "Cliente", "Ingreso sin IVA", "Costos", "Utilidad", "Margen", "Páginas", "Ingreso/pág.", "Costo/pág.", "Clasificación", "Costos por tipo"]
+    ["Contrato", "Cliente", "Ingreso sin IVA", "Costos", "Utilidad", "Margen", "Páginas", "Ingreso/pág.", "Costo/pág.", "Clasificación", "Acción sugerida", "Costos por tipo"]
         .forEach((titulo) => {
             const th = document.createElement("th");
             th.textContent = titulo;
@@ -125,6 +133,7 @@ function renderRentabilidadMes(data) {
             (c.costo_por_pagina == null ? "N/D" : moneda(c.costo_por_pagina))
                 + (c.costo_por_pagina_estandar ? ` (estándar ${moneda(c.costo_por_pagina_estandar)})` : ""),
             ETIQUETAS_CLASIFICACION[c.clasificacion] || c.clasificacion,
+            ETIQUETAS_ACCION[c.accion_sugerida] || "Ninguna",
             textoDesglose(c.costos_por_tipo),
         ].forEach((valor, indice) => {
             const td = document.createElement("td");

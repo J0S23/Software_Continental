@@ -29,6 +29,9 @@ class EquipoRespaldo(Base):
     # equipo de respaldo prorrateada por dias); se recalcula al editar o al
     # finalizar. False si lo digito alguien: no se toca.
     costo_estimado = Column(Boolean, nullable=True, default=False)
+    # Seccion 14: como quedo cada equipo al cerrar la asignacion.
+    estado_equipo_principal = Column(String, nullable=True)
+    estado_respaldo_retiro = Column(String, nullable=True)
     observaciones = Column(String, nullable=True)
     fecha_creacion = Column(DateTime, default=datetime.utcnow)
 

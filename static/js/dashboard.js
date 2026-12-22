@@ -1,4 +1,4 @@
-// Vista "Visión general": KPIs (5 primarios siempre visibles + 7 operativos
+// Vista "Visión general": KPIs (5 primarios siempre visibles + los operativos
 // colapsados), tendencia financiera, alertas activas y, dentro del panel
 // colapsable, el desglose por costos/cartera/cliente/equipo.
 
@@ -7,7 +7,7 @@ async function cargarDashboard() {
     const [
         snapshotResult, financieraResult, costosResult, carteraResult,
         ingresosClienteResult, rentabilidadClienteResult, correctivosEquipoResult, toneresClienteResult,
-        informeResult, alertasResult,
+        paginasClienteResult, informeResult, alertasResult,
     ] = await Promise.allSettled([
         apiJson(`/api/dashboard/${periodo}${filtroEmpresa()}`),
         apiJson(`/api/dashboard/${periodo}/serie-financiera?meses=6${filtroEmpresa("&")}`),
@@ -17,6 +17,7 @@ async function cargarDashboard() {
         apiJson(`/api/dashboard/${periodo}/rentabilidad-por-cliente?meses=6`),
         apiJson(`/api/dashboard/${periodo}/correctivos-por-equipo?meses=6`),
         apiJson(`/api/dashboard/${periodo}/toneres-por-cliente?meses=6`),
+        apiJson(`/api/dashboard/${periodo}/paginas-por-cliente?meses=6`),
         apiJson(`/api/informes/${periodo}${filtroEmpresa()}`),
         apiJson("/api/alertas"),
     ]);
@@ -24,7 +25,7 @@ async function cargarDashboard() {
     mostrarErrorDashboard([
         snapshotResult, financieraResult, costosResult, carteraResult,
         ingresosClienteResult, rentabilidadClienteResult, correctivosEquipoResult, toneresClienteResult,
-        informeResult, alertasResult,
+        paginasClienteResult, informeResult, alertasResult,
     ]);
 
     const snapshot = settledValue(snapshotResult)?.dashboard || {};
@@ -35,6 +36,7 @@ async function cargarDashboard() {
     const rentabilidadCliente = ultimaSerieConDatos(settledValue(rentabilidadClienteResult)?.serie, "valores_por_cliente");
     const correctivosEquipo = ultimaSerieConDatos(settledValue(correctivosEquipoResult)?.serie, "correctivos_por_equipo");
     const toneresCliente = ultimaSerieConDatos(settledValue(toneresClienteResult)?.serie, "toneres_por_cliente");
+    const paginasCliente = ultimaSerieConDatos(settledValue(paginasClienteResult)?.serie, "paginas_por_cliente");
     const informe = settledValue(informeResult)?.informe || {};
     const alertas = settledValue(alertasResult) || { total: 0, alertas: [] };
 
@@ -46,6 +48,8 @@ async function cargarDashboard() {
     renderRankChart("rentabilidadCliente", "rentabilidadClienteChart", rentabilidadCliente?.valores_por_cliente || {}, porcentaje, "ok");
     renderRankChart("correctivosEquipo", "correctivosEquipoChart", correctivosEquipo?.correctivos_por_equipo || {}, entero, "danger");
     renderRankChart("toneresCliente", "toneresClienteChart", toneresCliente?.toneres_por_cliente || {}, entero, "brand");
+    renderRankChart("paginasCliente", "paginasClienteChart", paginasCliente?.paginas_por_cliente || {}, entero, "accent");
+    renderRankChart("contratosVencer", "contratosVencerChart", snapshot.contratos_por_vencer_tramos || {}, entero, "danger");
     renderRecommendations(informe.recomendaciones || generarRecomendaciones(snapshot));
     renderAlertPreview(alertas);
 }
@@ -80,6 +84,8 @@ function renderKpis(data) {
         ["Clientes en mora", data.clientes_en_mora, entero, "risk"],
         ["Contratos por vencer", data.contratos_por_vencer, entero, "risk"],
         ["Baja rentabilidad", data.contratos_baja_rentabilidad, entero, "risk"],
+        ["Correctivos abiertos", data.correctivos_abiertos, entero, "risk"],
+        ["Preventivos pendientes", data.preventivos_pendientes, entero, "risk"],
         ["Páginas producidas", data.paginas_producidas, entero, "count"],
         ["Páginas adicionales", data.paginas_adicionales, entero, "count"],
         ["Tóneres entregados", data.toneres_entregados_mes, entero, "count"],

@@ -6,12 +6,11 @@
 #superior al promedio, toner que rinde menos de lo esperado y toner de
 #respaldo dejado en sitio. Ademas generar_alertas(usuario) quita las alertas
 #financieras a quien no puede leer facturacion, cartera o rentabilidad.
+#
+#Seccion 15.4: tarifa desactualizada (_alertas_tarifas) y costos tecnicos por
+#encima de lo esperado (_alertas_rentabilidad).
 
-#Bloqueadas por falta de datos en el modelo actual (no se inventan):
-#Equipos con fallas recurrentes / mantenimientos: ya resuelto (ver
-#_alertas_mantenimiento_correctivo). Stock bajo de consumibles: ya resuelto
-#(ver _alertas_stock, requiere que TipoInsumo.stock_minimo este configurado).
-
+import json
 from datetime import datetime, timedelta
 
 from base_de_datos import SessionLocal
@@ -55,6 +54,11 @@ UMBRAL_DIAS_REPARACION_CRITICO = 30
 FACTOR_CONSUMO_SUPERIOR = 1.5       # consumo del mes > 1.5 veces el promedio
 MIN_CONSUMOS_PROMEDIO = 3           # lecturas previas minimas para tener promedio
 MAX_CONSUMOS_PROMEDIO = 6           # se promedian las ultimas 6
+UMBRAL_DIAS_SIN_AJUSTE_TARIFA = 365  # contrato activo sin cambio de tarifa en este lapso
+PORCENTAJE_COSTO_TECNICO_MAXIMO = 30 # costos tecnicos del mes sobre el ingreso sin IVA
+CAMPOS_TARIFA = (
+    "valor_mensual_base", "valor_pagina_adicional_bn", "valor_pagina_adicional_color", "valor_escaneo_adicional",
+)
 PORCENTAJE_MINIMO_RENDIMIENTO = 0.5 # toner que rinde menos del 50% de lo esperado
 DIAS_TONER_RESPALDO = 60            # entregas por respaldo en sitio de los ultimos 60 dias
 
@@ -63,7 +67,7 @@ DIAS_TONER_RESPALDO = 60            # entregas por respaldo en sitio de los ulti
 _PREFIJOS_POR_TIPO_DATOS = (
     (("factura_", "paginas_adicionales_"), "facturacion"),
     (("cliente_", "contrato_cartera_", "compromiso_"), "cartera"),
-    (("contrato_con_perdida", "contrato_baja_rentabilidad", "rentabilidad_"), "rentabilidad"),
+    (("contrato_con_perdida", "contrato_baja_rentabilidad", "contrato_costos_tecnicos_", "rentabilidad_"), "rentabilidad"),
 )
 
 def _alerta(tipo, nivel, mensaje, referencia_id=None):
@@ -221,6 +225,41 @@ def _periodo_mes_anterior(hoy):
     return mes, anio
 
 
+def _alertas_tarifas(hoy):
+    """Seccion 15.4: contratos activos cuya tarifa no cambia hace mas de
+    UMBRAL_DIAS_SIN_AJUSTE_TARIFA dias. El ultimo cambio sale del historial; si
+    nunca se ha cambiado, cuenta desde el inicio del contrato. La referencia
+    lleva los anios sin ajuste, para que descartarla no la oculte para siempre."""
+    ultimo_cambio = {}
+    with SessionLocal() as db:
+        filas = db.query(Historial.entidad_id, Historial.fecha).filter(
+            Historial.tipo_entidad == "contratos", Historial.accion == "actualizar",
+            Historial.campo.in_(CAMPOS_TARIFA),
+        )
+        for contrato_id, fecha in filas:
+            if fecha and fecha <= hoy:
+                ultimo_cambio[contrato_id] = max(fecha, ultimo_cambio.get(contrato_id, fecha))
+
+    alertas = []
+    for c in ContratosRepositorio.obtener_activos():
+        desde = max((f for f in (c.fecha_inicio, ultimo_cambio.get(c.id)) if f), default=None)
+        dias = (hoy - desde).days if desde else 0
+        if dias > UMBRAL_DIAS_SIN_AJUSTE_TARIFA:
+            alertas.append(_alerta(
+                "contrato_tarifa_desactualizada", "advertencia",
+                f"El contrato {c.numero_contrato} lleva {dias} dias con la misma tarifa.",
+                (dias // 365) * 100000 + c.id,
+            ))
+    return alertas
+
+
+def _costos_tecnicos(registro):
+    """Suma de los costos tecnicos del desglose guardado con la rentabilidad."""
+    from Servicio.Informes_mensuales import TIPOS_COSTO_TECNICOS
+    desglose = json.loads(registro.desglose_costos or "{}")
+    return sum(desglose.get(tipo.value, 0) or 0 for tipo in TIPOS_COSTO_TECNICOS)
+
+
 def _alertas_rentabilidad(hoy):
     """Alertas de rentabilidad (paso 11) sobre el ULTIMO MES CERRADO (el mes
     actual todavia no tiene todas sus facturas ni costos):
@@ -228,6 +267,7 @@ def _alertas_rentabilidad(hoy):
         segun la rentabilidad GUARDADA con el boton "Calcular y guardar mes".
         La referencia es el registro de rentabilidad, asi que descartar la
         alerta de un mes no oculta la del mes siguiente;
+      - costos tecnicos por encima de PORCENTAJE_COSTO_TECNICO_MAXIMO del ingreso;
       - si ese mes aun no se ha guardado, un aviso para calcularlo."""
     mes, anio = _periodo_mes_anterior(hoy)
     periodo = f"{mes:02d}-{anio}"
@@ -260,6 +300,14 @@ def _alertas_rentabilidad(hoy):
                 "contrato_baja_rentabilidad", "advertencia",
                 f"El contrato {r.contrato_id} tuvo rentabilidad baja en {periodo} "
                 f"(margen {r.porcentaje_rentabilidad or 0:.1f}%).",
+                r.id,
+            ))
+        tecnicos = _costos_tecnicos(r)
+        if r.ingresos and tecnicos > r.ingresos * PORCENTAJE_COSTO_TECNICO_MAXIMO / 100:
+            alertas.append(_alerta(
+                "contrato_costos_tecnicos_altos", "advertencia",
+                f"Los costos tecnicos del contrato {r.contrato_id} en {periodo} fueron {tecnicos:,.0f}, "
+                f"el {tecnicos / r.ingresos:.0%} de su ingreso (esperado: hasta {PORCENTAJE_COSTO_TECNICO_MAXIMO}%).",
                 r.id,
             ))
     return alertas
@@ -784,6 +832,7 @@ def generar_alertas(incluir_descartadas=False, usuario=None):
         + _alertas_facturacion(hoy)
         + _alertas_cartera(hoy)
         + _alertas_rentabilidad(hoy)
+        + _alertas_tarifas(hoy)
         + _alertas_equipos()
         + _alertas_lecturas()
         + _alertas_toner()

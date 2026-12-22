@@ -3,6 +3,7 @@ from datetime import datetime
 from base_de_datos import SessionLocal
 from errores import ErrorDeNegocio
 from Modulos.ContratoEquipo import ContratoEquipo
+from Modulos.Contratos import Contratos
 from Persistencia.EquiposRepositorio import EquiposRepositorio
 
 
@@ -49,6 +50,8 @@ class ContratoEquipoRepositorio:
 
         db = sesion if sesion is not None else SessionLocal()
         try:
+            contrato = db.get(Contratos, contrato_id)
+            cliente_id = contrato.cliente_id if contrato else None
             nueva_asignacion = ContratoEquipo(
                 contrato_id=contrato_id, equipo_id=equipo_id, sede=sede, area_uso=area_uso,
                 contador_inicial_bn=contador_inicial_bn, contador_inicial_color=contador_inicial_color,
@@ -67,14 +70,18 @@ class ContratoEquipoRepositorio:
                 db.close()
 
         if actualizar_estado_equipo:
-            EquiposRepositorio.actualizar(equipo_id, contrato_id=contrato_id, estado_equipo="instalado", sesion=sesion)
+            # El cliente del equipo es el del contrato (seccion 5.1): sin esto el informe
+            # del cliente decia que no tenia equipos instalados.
+            EquiposRepositorio.actualizar(
+                equipo_id, contrato_id=contrato_id, cliente_id=cliente_id, estado_equipo="instalado", sesion=sesion
+            )
 
         return nueva_asignacion
 
     @staticmethod
     def retirar(asignacion_id, fecha_retiro=None, actualizar_estado_equipo=True):
         #Cierra una asignacion (estado_actual="retirado") sin borrar el registro, para conservar el historial.
-        #Limpia Equipos.contrato_id y vuelve el equipo a 'disponible' -- llamar a EquiposRepositorio despues si en realidad
+        #Limpia contrato y cliente del equipo y lo vuelve el equipo a 'disponible' -- llamar a EquiposRepositorio despues si en realidad
         #se va a otro estado (retirado, en reparacion, etc.).
         db = SessionLocal()
         try:
@@ -91,7 +98,7 @@ class ContratoEquipoRepositorio:
             db.close()
 
         if actualizar_estado_equipo:
-            EquiposRepositorio.actualizar(equipo_id, contrato_id=None, estado_equipo="disponible")
+            EquiposRepositorio.actualizar(equipo_id, contrato_id=None, cliente_id=None, estado_equipo="disponible")
 
         return asignacion
 

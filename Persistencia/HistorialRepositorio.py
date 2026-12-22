@@ -7,7 +7,7 @@ class HistorialRepositorio:
     tipo_entidad del catalogo. Usado por servicios_datos.py."""
 
     @staticmethod
-    def registrar(tipo_entidad, entidad_id, accion, usuario_id, campo=None, valor_anterior=None, valor_nuevo=None, sesion=None):
+    def registrar(tipo_entidad, entidad_id, accion, usuario_id, campo=None, valor_anterior=None, valor_nuevo=None, motivo=None, sesion=None):
         nuevo_registro = Historial(
             tipo_entidad=tipo_entidad,
             entidad_id=entidad_id,
@@ -16,6 +16,7 @@ class HistorialRepositorio:
             campo=campo,
             valor_anterior=valor_anterior,
             valor_nuevo=valor_nuevo,
+            motivo=motivo,
         )
 
         if sesion is not None:

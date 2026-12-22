@@ -7,8 +7,24 @@ from passlib.context import CryptContext
 
 from Modulos.enums import RolUsuario, EstadoAprobacion
 from Persistencia.UsuariosRepositorio import UsuariosRepositorio
+from Servicio.reglas_usuarios import errores_contrasena
 
 contexto_password = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+def pedir_contrasena():
+    """Pide la contraseña dos veces y repite hasta que cumpla las reglas y coincidan."""
+    print("Al escribir la contraseña no se ve nada en pantalla: es normal.")
+    while True:
+        password = getpass.getpass("Contraseña del administrador: ")
+        errores = errores_contrasena(password)
+        if errores:
+            print(f"No sirve. Debe tener {', '.join(errores)}.")
+            continue
+        if getpass.getpass("Repite la contraseña: ") != password:
+            print("Las contraseñas no coinciden. Intenta de nuevo.")
+            continue
+        return password
 
 
 def main():
@@ -19,7 +35,10 @@ def main():
         return
 
     email = input("Correo del administrador: ").strip()
-    password = getpass.getpass("Contraseña del administrador: ")
+    if not email:
+        print("El correo no puede quedar vacio. No se crea ninguno.")
+        return
+    password = pedir_contrasena()
 
     password_hash = contexto_password.hash(password)
 

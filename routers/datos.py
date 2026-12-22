@@ -106,7 +106,11 @@ async def editar_registro(tipo: str, registro_id: int, request: Request, usuario
     datos = await request.json()
     valores = normalizar_payload(configuracion, datos)
     _revisar_aprobacion(tipo, usuario, valores, registro_id)
-    registro = actualizar_registro(modelo, registro_id, valores, usuario_id=usuario.id, tipo_entidad=tipo)
+    # Seccion 21: motivo del cambio, opcional. No es un campo del registro: solo queda en el historial.
+    motivo = str(datos.get("motivo_cambio") or "").strip() or None
+    registro = actualizar_registro(
+        modelo, registro_id, valores, usuario_id=usuario.id, tipo_entidad=tipo, motivo=motivo
+    )
 
     if not registro:
         raise HTTPException(status_code=404, detail="Registro no encontrado")
@@ -143,7 +147,7 @@ async def obtener_historial(tipo: str, entidad_id: int, usuario=Depends(get_curr
         "historial": [
             {
                 "id": r.id, "accion": r.accion, "campo": r.campo,
-                "valor_anterior": r.valor_anterior, "valor_nuevo": r.valor_nuevo,
+                "valor_anterior": r.valor_anterior, "valor_nuevo": r.valor_nuevo, "motivo": r.motivo,
                 "usuario_id": r.usuario_id,
                 "usuario": nombres_por_usuario_id.get(r.usuario_id, f"Usuario #{r.usuario_id}"),
                 "fecha": r.fecha.isoformat() if r.fecha else None,

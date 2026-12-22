@@ -9,18 +9,7 @@ que Informes_mensuales no cubre:
     contratos activos, equipos instalados/disponibles/en reparacion.
   - Series de tiempo (varios periodos hacia atras) para graficas:
     facturacion/recaudo/utilidad/margen, costos por tipo, ingresos por
-    cliente, rentabilidad por cliente y cartera por edad.
-
-Bloqueado, por los mismos motivos ya documentados en el docstring de
-Informes_mensuales.py (no se inventan ni se aproximan):
-
-  - Consumo de paginas por cliente: depende de Lecturas -> equipo ->
-    cliente, y Equipos no tiene cliente_id ni contrato_id (punto 3 de
-    Informes_mensuales).
-  - Toneres por cliente: no existe un registro transaccional de entrega
-    de toner con cantidad, fecha y cliente (punto 2 de Informes_mensuales).
-  - Correctivos por equipo: el proyecto no tiene modelo de mantenimiento
-    (punto 8 de Informes_mensuales).
+    cliente, rentabilidad y paginas por cliente y cartera por edad.
 """
 
 from datetime import datetime
@@ -35,7 +24,9 @@ from Persistencia.EntregasTonerRepositorio import EntregasTonerRepositorio
 from Servicio.Informes_mensuales import _parse_periodo, informe_general, informe_por_cliente
 from Persistencia.CorrectivosRepositorio import CorrectivosRepositorio
 from Persistencia.PagosRepositorio import PagosRepositorio
+from Persistencia.MantenimientosPreventivosRepositorio import MantenimientosPreventivosRepositorio
 from Servicio.cartera_calculada import estado_cuenta_factura
+from Servicio.comparativos import paginas_por_cliente
 
 # Limites de dias de mora para agrupar cartera por antiguedad.
 RANGOS_ANTIGUEDAD_CARTERA = (
@@ -101,6 +92,14 @@ def dashboard_snapshot(periodo, empresa=None):
         "equipos_disponibles": equipos_disponibles,
         "equipos_en_reparacion": equipos_en_reparacion,
         "contratos_por_vencer": general["contratos_por_vencer"],
+        "contratos_por_vencer_tramos": general["contratos_por_vencer_tramos"],
+        # Seccion 18.1. Los dos son pendientes de HOY, no del periodo.
+        "correctivos_abiertos": sum(
+            1 for c in CorrectivosRepositorio.obtener_todos() if (c.estado_caso or "abierto") != "cerrado"
+        ),
+        "preventivos_pendientes": len(
+            MantenimientosPreventivosRepositorio.obtener_vencidos_sin_realizar(datetime.utcnow())
+        ),
         "contratos_baja_rentabilidad": general["contratos_baja_rentabilidad"],
         "detalle_baja_rentabilidad": general["detalle_baja_rentabilidad"],
         "paginas_producidas": general["paginas_producidas"],
@@ -231,13 +230,12 @@ def serie_correctivos_por_equipo(periodo_final, meses=6):
     return serie
 
 
-def serie_consumo_paginas_por_cliente(periodo_final, meses=6):
-    """Bloqueado: Equipos no tiene cliente_id ni contrato_id, y Lecturas.contador
-    no distingue B/N vs color (puntos 1 y 3 de Informes_mensuales). No hay
-    forma de vincular una lectura de contador con un cliente."""
+def serie_paginas_por_cliente(periodo_final, meses=6):
+    """Paginas producidas (B/N + color) por cliente, mes a mes."""
+    periodos = _periodos_hacia_atras(periodo_final, meses)
     return [
-        {"periodo": periodo, "consumo_por_cliente": None}
-        for periodo in _periodos_hacia_atras(periodo_final, meses)
+        {"periodo": periodo, "paginas_por_cliente": por_cliente}
+        for periodo, por_cliente in zip(periodos, paginas_por_cliente(periodos))
     ]
 
 

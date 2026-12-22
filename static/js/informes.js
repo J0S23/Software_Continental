@@ -279,7 +279,9 @@ function renderInformeOperacion(data) {
         ["Clientes", data.total_clientes, entero, "count"],
         ["Equipos", data.total_equipos, entero, "count"],
         ["Costos", data.costos_mes, moneda, "money"],
-        ["Preventivos", data.preventivos_del_mes, entero, "count"],
+        ["Facturado fijo", data.facturado_fijo, moneda, "money"],
+        ["Facturado adicionales", data.facturado_adicionales, moneda, "money"],
+        ["Preventivos realizados", data.preventivos_realizados, entero, "count"],
         ["Correctivos", data.correctivos_del_mes, entero, "risk"],
         ["Contratos por vencer", data.contratos_por_vencer, entero, "risk"],
         ["Clientes en mora", data.clientes_en_mora, entero, "risk"],
@@ -372,7 +374,7 @@ function renderInformeCartera(clientes) {
     body.replaceChildren();
 
     const tr = document.createElement("tr");
-    ["Cliente", "Emitidas", "Pagadas", "Vencidas", "Saldo", "Mora", "Estado"].forEach((label) => {
+    ["Cliente", "Emitidas", "Pagadas", "Vencidas", "Saldo", "Mora", "Estado", "Compromisos", "Responsable", "Recomendación"].forEach((label) => {
         const th = document.createElement("th");
         th.textContent = label;
         tr.appendChild(th);
@@ -382,7 +384,7 @@ function renderInformeCartera(clientes) {
     if (!clientes.length) {
         const emptyRow = document.createElement("tr");
         const td = document.createElement("td");
-        td.colSpan = 7;
+        td.colSpan = 10;
         td.className = "empty-state-cell";
         td.textContent = "Sin facturas en el periodo";
         emptyRow.appendChild(td);
@@ -395,7 +397,11 @@ function renderInformeCartera(clientes) {
         [
             cliente.cliente_id, cliente.facturas_emitidas, cliente.facturas_pagadas, cliente.facturas_vencidas,
             moneda(cliente.saldo_pendiente), cliente.dias_mora_max, cliente.estado,
+            `${cliente.compromisos_pago} vigente(s)${cliente.compromisos_incumplidos ? `, ${cliente.compromisos_incumplidos} incumplido(s)` : ""}`,
+            cliente.responsable_seguimiento, cliente.recomendacion,
         ].forEach((value) => appendCell(row, value));
+        row.cells[4].style.whiteSpace = "nowrap";
+        row.cells[6].style.whiteSpace = "nowrap";
         body.appendChild(row);
     });
 }
@@ -626,6 +632,6 @@ function renderDetalleInforme(containerId, data, links) {
     if (puedeExportar()) actions.append(anchor("PDF", links.pdf), anchor("Excel", links.excel));
     container.appendChild(actions);
     Object.entries(data || {}).forEach(([key, value]) => {
-        container.appendChild(keyValue(labelize(key), formatearValor(value)));
+        container.appendChild(keyValue(labelize(key), formatearValor(value, { nombre: key })));
     });
 }

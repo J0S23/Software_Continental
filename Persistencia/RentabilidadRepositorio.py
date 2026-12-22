@@ -10,7 +10,7 @@ class RentabilidadRepositorio:
     def agregar(periodo=None, ingresos=0, costos=0, ganancia=0, porcentaje_rentabilidad=0,
                 contrato_id=None, cliente_id=None, paginas_producidas=None,
                 ingreso_por_pagina=None, costo_por_pagina=None, clasificacion=None,
-                desglose_costos=None, sesion=None):
+                desglose_costos=None, accion_sugerida=None, sesion=None):
         db = sesion if sesion is not None else SessionLocal()
         try:
             nuevo_registro = Rentabilidad(
@@ -22,6 +22,7 @@ class RentabilidadRepositorio:
                 costo_por_pagina=costo_por_pagina,
                 clasificacion=clasificacion,
                 desglose_costos=desglose_costos,
+                accion_sugerida=accion_sugerida,
             )
             db.add(nuevo_registro)
             if sesion is None:

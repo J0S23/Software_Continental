@@ -10,7 +10,8 @@ class MantenimientosPreventivosRepositorio:
         periodo=None, fecha_realizada=None, tecnico_asignado=None,
         actividades_realizadas=None, repuestos_utilizados=None,
         contador_bn=None, contador_color=None, frecuencia_preventivo=None,
-        estado="programado", observaciones=None, sesion=None,
+        estado="programado", observaciones=None, toner_revisado=None, estado_equipo_despues=None,
+        recomendaciones_tecnicas=None, firma_cliente=None, evidencia=None, sesion=None,
     ):
         periodo = periodo or (
             f"{fecha_programada.month:02d}-{fecha_programada.year}" if fecha_programada else None
@@ -23,7 +24,9 @@ class MantenimientosPreventivosRepositorio:
                 tecnico_asignado=tecnico_asignado, actividades_realizadas=actividades_realizadas,
                 repuestos_utilizados=repuestos_utilizados, contador_bn=contador_bn,
                 contador_color=contador_color, frecuencia_preventivo=frecuencia_preventivo,
-                estado=estado, observaciones=observaciones,
+                estado=estado, observaciones=observaciones, toner_revisado=toner_revisado,
+                estado_equipo_despues=estado_equipo_despues, recomendaciones_tecnicas=recomendaciones_tecnicas,
+                firma_cliente=firma_cliente, evidencia=evidencia,
             )
             db.add(nuevo)
             if sesion is None:

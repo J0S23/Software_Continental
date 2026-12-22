@@ -13,14 +13,15 @@ import io
 from datetime import datetime
 
 from typing import Optional
+from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.pagesizes import landscape, letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, ListFlowable, ListItem,
@@ -69,10 +70,10 @@ def _tabla_indicadores(filas):
     return tabla
 
 
-def _tabla_lista(encabezados, filas):
+def _tabla_lista(encabezados, filas, anchos=None):
     """Tabla generica para PDFs con varias filas de datos (cartera/tecnico),
     a diferencia de _tabla_indicadores que es siempre 'indicador: valor'."""
-    tabla = Table([encabezados] + filas, repeatRows=1)
+    tabla = Table([encabezados] + filas, colWidths=anchos, repeatRows=1)
     tabla.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#263445")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -86,9 +87,12 @@ def _tabla_lista(encabezados, filas):
     return tabla
 
 
-def _doc_base():
+def _doc_base(horizontal=False):
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=2 * cm, bottomMargin=2 * cm)
+    doc = SimpleDocTemplate(
+        buffer, pagesize=landscape(letter) if horizontal else letter, topMargin=2 * cm, bottomMargin=2 * cm,
+        **({"leftMargin": 1.5 * cm, "rightMargin": 1.5 * cm} if horizontal else {}),
+    )
     return buffer, doc
 
 
@@ -108,13 +112,16 @@ def _pdf_informe_general(periodo, datos):
         ["Clientes", datos["total_clientes"]],
         ["Equipos", datos["total_equipos"]],
         ["Facturado del mes", _moneda(datos["facturado_mes"])],
+        ["Facturado fijo", _moneda(datos["facturado_fijo"])],
+        ["Facturado por adicionales", _moneda(datos["facturado_adicionales"])],
         ["Recaudado del mes", _moneda(datos["recaudado_mes"])],
         ["Cartera pendiente", _moneda(datos["cartera_pendiente"])],
         ["Costos del mes", _moneda(datos["costos_mes"])],
         ["Utilidad bruta", _moneda(datos["utilidad_bruta"])],
         ["Margen promedio", _porcentaje(datos["margen_promedio"])],
         ["Toneres entregados", datos["toneres_entregados"] if datos["toneres_entregados"] is not None else "N/D"],
-        ["Preventivos del mes", datos["preventivos_del_mes"] if datos["preventivos_del_mes"] is not None else "N/D"],
+        ["Preventivos programados", datos["preventivos_del_mes"]],
+        ["Preventivos realizados", datos["preventivos_realizados"]],
         ["Correctivos del mes", datos["correctivos_del_mes"] if datos["correctivos_del_mes"] is not None else "N/D"],
         ["Contratos por vencer (60 dias)", datos["contratos_por_vencer"]],
         ["Clientes en mora", datos["clientes_en_mora"]],
@@ -155,19 +162,50 @@ def _pdf_informe_cliente(periodo, cliente_id, datos):
         ["Contratos activos", datos["contratos_activos"]],
         ["Equipos instalados", datos["equipos_instalados"] if datos["equipos_instalados"] is not None else "N/D"],
         ["Valor mensual contratado", _moneda(datos["valor_mensual_contratado"])],
-        ["Consumo del mes", datos["consumo"] if datos["consumo"] is not None else "N/D"],
+        ["Consumo del mes", datos["consumo"]],
+        ["Paginas incluidas", datos["paginas_incluidas"]],
+        ["Paginas adicionales", datos["paginas_adicionales"]],
         ["Facturado", _moneda(datos["facturado"])],
         ["Pagado", _moneda(datos["pagado"])],
         ["Saldo pendiente", _moneda(datos["saldo"])],
         ["Costos", _moneda(datos["costos"])],
         ["Utilidad", _moneda(datos["utilidad"])],
         ["Margen", _porcentaje(datos["margen"])],
+        ["Novedades tecnicas", Paragraph(escape(datos["novedades_tecnicas"]), estilos["Normal"])],
     ]
     story.append(_tabla_indicadores(filas))
 
     doc.build(story)
     buffer.seek(0)
     return buffer
+
+
+def _filas_informe_equipo(datos, moneda=lambda v: v, porcentaje=lambda v: v, vacio=None):
+    """Seccion 16.3, las mismas filas para el PDF (con formato) y el Excel (valores)."""
+    def valor(clave, formato=lambda v: v):
+        return formato(datos[clave]) if datos[clave] not in (None, "") else vacio
+
+    return [
+        ["Codigo interno", valor("codigo")],
+        ["Marca", valor("marca")],
+        ["Modelo", valor("modelo")],
+        ["Numero de serie", valor("numero_serie")],
+        ["Cliente actual", valor("cliente_id")],
+        ["Contrato actual", valor("contrato_id")],
+        ["Contador actual B/N", valor("contador_actual_bn")],
+        ["Contador actual color", valor("contador_actual_color")],
+        ["Consumo mensual B/N", valor("consumo_mensual_bn")],
+        ["Consumo mensual color", valor("consumo_mensual_color")],
+        ["Ingreso generado (sin IVA)", valor("ingreso_generado", moneda)],
+        ["Costos directos", valor("costos", moneda)],
+        ["Costo total (con su parte del contrato)", valor("costo_total", moneda)],
+        ["Utilidad", valor("utilidad", moneda)],
+        ["Rentabilidad (%)", valor("rentabilidad", porcentaje)],
+        ["Fallas del mes", valor("numero_fallas")],
+        ["Preventivos realizados", valor("mantenimientos_preventivos")],
+        ["Estado tecnico", valor("estado_tecnico")],
+        ["Recomendacion", valor("recomendacion")],
+    ]
 
 
 def _pdf_informe_equipo(periodo, equipo_id, datos):
@@ -179,18 +217,7 @@ def _pdf_informe_equipo(periodo, equipo_id, datos):
         Spacer(1, 16),
     ]
 
-    filas = [
-        ["Indicador", "Valor"],
-        ["Numero de serie", datos["numero_serie"] or "N/D"],
-        ["Cliente actual", datos["cliente_id"] if datos["cliente_id"] is not None else "N/D"],
-        ["Contrato actual", datos["contrato_id"] if datos["contrato_id"] is not None else "N/D"],
-        ["Contador actual B/N", datos["contador_actual_bn"] if datos["contador_actual_bn"] is not None else "N/D"],
-        ["Contador actual color", datos["contador_actual_color"] if datos["contador_actual_color"] is not None else "N/D"],
-        ["Consumo mensual B/N", datos["consumo_mensual_bn"] if datos["consumo_mensual_bn"] is not None else "N/D"],
-        ["Consumo mensual color", datos["consumo_mensual_color"] if datos["consumo_mensual_color"] is not None else "N/D"],
-        ["Costos del periodo", _moneda(datos["costos"])],
-        ["Estado tecnico", datos["estado_tecnico"] or "N/D"],
-    ]
+    filas = [["Indicador", "Valor"]] + _filas_informe_equipo(datos, _moneda, _porcentaje, "N/D")
     story.append(_tabla_indicadores(filas))
 
     doc.build(story)
@@ -198,26 +225,40 @@ def _pdf_informe_equipo(periodo, equipo_id, datos):
     return buffer
 
 
+ENCABEZADOS_CARTERA = [
+    "Cliente", "Emitidas", "Pagadas", "Vencidas", "Saldo", "Mora (d)", "Estado",
+    "Compromisos", "Responsable", "Recomendacion",
+]
+
+
+def _texto_compromisos(c):
+    texto = f"{c['compromisos_pago']} vigente(s)"
+    return texto + (f", {c['compromisos_incumplidos']} incumplido(s)" if c["compromisos_incumplidos"] else "")
+
+
 def _pdf_informe_cartera(periodo, datos):
-    buffer, doc = _doc_base()
+    buffer, doc = _doc_base(horizontal=True)
     estilos = getSampleStyleSheet()
+    celda = ParagraphStyle("celda", parent=estilos["Normal"], fontSize=8, leading=9.5)
     story = [
         Paragraph("Informe de Cartera - Continental", estilos["Title"]),
         Paragraph(f"Periodo: {periodo}", estilos["Normal"]),
         Spacer(1, 16),
     ]
 
-    encabezados = ["Cliente", "Emitidas", "Pagadas", "Vencidas", "Saldo pendiente", "Dias mora max", "Estado"]
+    encabezados = ENCABEZADOS_CARTERA
     filas = [
         [
             c["cliente_id"], c["facturas_emitidas"], c["facturas_pagadas"], c["facturas_vencidas"],
             _moneda(c["saldo_pendiente"]), c["dias_mora_max"], c["estado"],
+            _texto_compromisos(c), Paragraph(escape(c["responsable_seguimiento"] or "N/D"), celda),
+            Paragraph(escape(c["recomendacion"]), celda),
         ]
         for c in datos["clientes"]
     ]
 
     if filas:
-        story.append(_tabla_lista(encabezados, filas))
+        story.append(_tabla_lista(encabezados, filas, [40, 44, 42, 46, 74, 40, 88, 62, 90, 160]))
     else:
         story.append(Paragraph("Sin facturas registradas para este periodo.", estilos["Normal"]))
 
@@ -434,13 +475,16 @@ async def exportar_informe_general_excel(periodo: str, empresa: Optional[str] = 
         ["Clientes", datos["total_clientes"]],
         ["Equipos", datos["total_equipos"]],
         ["Facturado del mes", datos["facturado_mes"]],
+        ["Facturado fijo", datos["facturado_fijo"]],
+        ["Facturado por adicionales", datos["facturado_adicionales"]],
         ["Recaudado del mes", datos["recaudado_mes"]],
         ["Cartera pendiente", datos["cartera_pendiente"]],
         ["Costos del mes", datos["costos_mes"]],
         ["Utilidad bruta", datos["utilidad_bruta"]],
         ["Margen promedio (%)", datos["margen_promedio"]],
         ["Toneres entregados", datos["toneres_entregados"]],
-        ["Preventivos del mes", datos["preventivos_del_mes"]],
+        ["Preventivos programados", datos["preventivos_del_mes"]],
+        ["Preventivos realizados", datos["preventivos_realizados"]],
         ["Correctivos del mes", datos["correctivos_del_mes"]],
         ["Contratos por vencer (60 dias)", datos["contratos_por_vencer"]],
         ["Clientes en mora", datos["clientes_en_mora"]],
@@ -484,12 +528,15 @@ async def exportar_informe_cliente_excel(periodo: str, cliente_id: int, usuario=
         ["Equipos instalados", datos["equipos_instalados"]],
         ["Valor mensual contratado", datos["valor_mensual_contratado"]],
         ["Consumo del mes", datos["consumo"]],
+        ["Paginas incluidas", datos["paginas_incluidas"]],
+        ["Paginas adicionales", datos["paginas_adicionales"]],
         ["Facturado", datos["facturado"]],
         ["Pagado", datos["pagado"]],
         ["Saldo pendiente", datos["saldo"]],
         ["Costos", datos["costos"]],
         ["Utilidad", datos["utilidad"]],
         ["Margen (%)", datos["margen"]],
+        ["Novedades tecnicas", datos["novedades_tecnicas"]],
     ]
     _excel_hoja_indicadores(wb, f"Cliente {cliente_id}", filas)
     return _streaming_excel(_excel_a_bytes(wb), f"informe_cliente_{cliente_id}_{periodo}.xlsx")
@@ -507,17 +554,7 @@ async def exportar_informe_equipo_excel(periodo: str, equipo_id: int, usuario=De
         raise HTTPException(status_code=404, detail="Equipo no encontrado")
 
     wb = Workbook()
-    filas = [
-        ["Numero de serie", datos["numero_serie"]],
-        ["Cliente actual", datos["cliente_id"]],
-        ["Contrato actual", datos["contrato_id"]],
-        ["Contador actual B/N", datos["contador_actual_bn"]],
-        ["Contador actual color", datos["contador_actual_color"]],
-        ["Consumo mensual B/N", datos["consumo_mensual_bn"]],
-        ["Consumo mensual color", datos["consumo_mensual_color"]],
-        ["Costos del periodo", datos["costos"]],
-        ["Estado tecnico", datos["estado_tecnico"]],
-    ]
+    filas = _filas_informe_equipo(datos)
     _excel_hoja_indicadores(wb, f"Equipo {equipo_id}", filas)
     return _streaming_excel(_excel_a_bytes(wb), f"informe_equipo_{equipo_id}_{periodo}.xlsx")
 
@@ -532,11 +569,12 @@ async def exportar_informe_cartera_excel(periodo: str, usuario=Depends(get_curre
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     wb = Workbook()
-    encabezados = ["Cliente", "Emitidas", "Pagadas", "Vencidas", "Saldo pendiente", "Dias mora max", "Estado"]
+    encabezados = ENCABEZADOS_CARTERA
     filas = [
         [
             c["cliente_id"], c["facturas_emitidas"], c["facturas_pagadas"], c["facturas_vencidas"],
             c["saldo_pendiente"], c["dias_mora_max"], c["estado"],
+            _texto_compromisos(c), c["responsable_seguimiento"], c["recomendacion"],
         ]
         for c in datos["clientes"]
     ]

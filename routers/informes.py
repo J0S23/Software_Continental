@@ -5,7 +5,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from Modulos.Permisos import verificar_permiso_informes
+from Modulos.Permisos import ocultar_financiero, verificar_permiso_informes
 from routers.auth import get_current_user
 from Servicio.comparativos import comparativo, rankings
 from Servicio.indicadores_tecnicos import indicadores_tecnicos
@@ -55,7 +55,7 @@ async def obtener_informe_equipo(periodo: str, equipo_id: int, usuario=Depends(g
     if datos is None:
         raise HTTPException(status_code=404, detail="Equipo no encontrado")
 
-    return {"success": True, "informe": datos}
+    return {"success": True, "informe": ocultar_financiero(datos, usuario)}
 
 
 @router.get("/api/informes/{periodo}/cartera")
@@ -73,7 +73,7 @@ async def obtener_informe_tecnico(periodo: str, usuario=Depends(get_current_user
         informe = informe_tecnico(periodo)
         # Paso 18: indicadores tecnicos de la seccion 13.3.
         informe["indicadores"] = indicadores_tecnicos(periodo)
-        return {"success": True, "informe": informe}
+        return {"success": True, "informe": ocultar_financiero(informe, usuario)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

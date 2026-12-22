@@ -5,26 +5,9 @@ existen (Facturacion, Cartera, Contratos, Equipos, Costos, Rentabilidad,
 Lecturas, Clientes) y devuelve un diccionario simple listo para
 convertir a JSON.
 
-Datos que el documento pide pero que hoy NO se pueden calcular porque
-ningun modelo tiene el campo necesario (se devuelven como None con un
-comentario en el punto donde se generan; no se inventan ni se aproximan):
-
-  1. [Resuelto, paso 11] Paginas producidas y adicionales por B/N y color:
-     informe_general las toma del calculo de rentabilidad por contrato.
-  3. 3. [Resuelto] Equipos instalados / consumo por cliente: se calculan en
-     informe_por_cliente reutilizando informe_por_equipo. Sigue pendiente
-     el aggregate a nivel de informe_general (paginas_bn/paginas_color del
-     punto 1) y la precision cuando Contratos soporte multiequipo.
-  4. Equipos.codigo y Equipos.marca: no existen esas columnas (solo
-     numero_serie, tipo_equipo, tecnologia, color). Modelos.py tiene un
-     catalogo de modelos pero sin FK desde Equipos.
-  5. Ingreso generado por equipo: Facturacion no tiene equipo_id.
-  6. [Resuelto, paso 11] Contratos con baja rentabilidad: se calculan por
-     contrato con Servicio/RentabilidadAutomatica.calcular_mes.
-  7. [Resuelto, paso 9] Compromisos de pago: tabla compromisos_pago.
-  8. Mantenimientos preventivos/correctivos (cantidad, estado, fallas por
-     equipo, tiempo de respuesta/solucion): el proyecto no tiene modelo
-     de mantenimiento.
+El consumo de paginas sale siempre del mismo calculo que la facturacion
+(por periodo de la lectura, no por la fecha en que se tomo), para que un
+informe nunca muestre paginas distintas a las que se cobran.
 """
 
 from datetime import datetime, timedelta
@@ -92,7 +75,7 @@ def informe_general(periodo, empresa=None):
     Servicio/filtro_empresa.py."""
     # Import local: RentabilidadAutomatica -> FacturacionAutomatica importa
     # _parse_periodo de este modulo, asi que arriba seria un import circular.
-    from Servicio.RentabilidadAutomatica import BAJA, PERDIDA, calcular_mes
+    from Servicio.RentabilidadAutomatica import BAJA, PARA_FINALIZAR, PARA_RENEGOCIAR, PERDIDA, calcular_mes
 
     mes, anio = _parse_periodo(periodo)
     empresa = normalizar_empresa(empresa)
@@ -164,6 +147,7 @@ def informe_general(periodo, empresa=None):
             "margen": c["margen"],
             "utilidad_bruta": c["utilidad_bruta"],
             "clasificacion": c["clasificacion"],
+            "accion_sugerida": c["accion_sugerida"],
         }
         for c in rentabilidad_mes["contratos"]
         if c["clasificacion"] in (BAJA, PERDIDA)
@@ -175,6 +159,13 @@ def informe_general(periodo, empresa=None):
     contratos_por_vencer = [
         c for c in contratos_activos if c.fecha_fin and hoy <= c.fecha_fin <= limite
     ]
+    # Seccion 18.2: contratos proximos a vencer, por tramo de dias.
+    por_vencer_tramos = {"0-30 dias": 0, "31-60 dias": 0, "61-90 dias": 0}
+    for c in contratos_activos:
+        dias = (c.fecha_fin - hoy).days if c.fecha_fin and c.fecha_fin >= hoy else None
+        if dias is not None and dias <= 90:
+            tramo = "0-30 dias" if dias <= 30 else "31-60 dias" if dias <= 60 else "61-90 dias"
+            por_vencer_tramos[tramo] += 1
 
     # Cliente en mora = tiene al menos una factura vencida con saldo.
     clientes_en_mora_ids = {c["cliente_id"] for c in resumen_cartera if c["en_mora"]}
@@ -187,6 +178,11 @@ def informe_general(periodo, empresa=None):
             + (f" ({perdidas} con perdida)" if perdidas else "")
             + ": revisar tarifas y costos."
         )
+    por_accion = resumen_rentabilidad["por_accion"]
+    if por_accion[PARA_RENEGOCIAR]:
+        recomendaciones.append(f"{por_accion[PARA_RENEGOCIAR]} contrato(s) para renegociar: varios meses con margen bajo.")
+    if por_accion[PARA_FINALIZAR]:
+        recomendaciones.append(f"{por_accion[PARA_FINALIZAR]} contrato(s) para finalizar: varios meses seguidos con perdida.")
     if facturado_mes and margen_promedio < MARGEN_MINIMO:
         recomendaciones.append(
             f"Margen del mes por debajo del {MARGEN_MINIMO:g}%: revisar costos del periodo."
@@ -200,6 +196,8 @@ def informe_general(periodo, empresa=None):
         s for s in todos_los_correctivos()
         if _en_periodo(s.fecha_solicitud or s.fecha_creacion, mes, anio)
     ]
+    todos_los_preventivos = MantenimientosPreventivosRepositorio.obtener_todos()
+    preventivos_mes = [p for p in todos_los_preventivos if p.periodo == periodo]
     conteo_fallas_equipo_general = {}
     for c in correctivos_mes:
         if c.equipo_id:
@@ -222,6 +220,12 @@ def informe_general(periodo, empresa=None):
         "equipos_disponibles": len(equipos_disponibles),
         "equipos_en_reparacion": len(equipos_en_reparacion),
         "facturado_mes": facturado_mes,
+        # Seccion 9.2: cuanto de lo facturado es fijo y cuanto por paginas adicionales.
+        "facturado_fijo": sum((f.valor_mensual_base or 0) + (f.otros_cargos or 0) for f in facturas),
+        "facturado_adicionales": sum(
+            (f.valor_adicionales_bn or 0) + (f.valor_adicionales_color or 0) + (f.valor_adicionales_escaneo or 0)
+            for f in facturas
+        ),
         "recaudado_mes": recaudado_mes,
         "cartera_pendiente": cartera_pendiente,
         "costos_mes": costos_mes,
@@ -238,12 +242,15 @@ def informe_general(periodo, empresa=None):
         ),
         "contratos_sin_lectura": resumen_rentabilidad["contratos_sin_lectura"],
         "toneres_entregados": toneres_entregados,
-        "preventivos_del_mes": len(MantenimientosPreventivosRepositorio.obtener_por_periodo(periodo)),
+        "preventivos_del_mes": len(preventivos_mes),
+        "preventivos_realizados": sum(1 for p in todos_los_preventivos if _en_periodo(p.fecha_realizada, mes, anio)),
         "correctivos_del_mes": len(correctivos_mes),
         "contratos_por_vencer": len(contratos_por_vencer),
+        "contratos_por_vencer_tramos": por_vencer_tramos,
         "contratos_baja_rentabilidad": len(contratos_baja),
         "detalle_baja_rentabilidad": contratos_baja,
         "rentabilidad_por_clasificacion": resumen_rentabilidad["por_clasificacion"],
+        "contratos_por_accion": por_accion,
         "clientes_en_mora": len(clientes_en_mora_ids),
         "equipos_fallas_recurrentes": len(equipos_fallas_recurrentes),
         "recomendaciones": recomendaciones,
@@ -252,6 +259,7 @@ def informe_general(periodo, empresa=None):
 
 def informe_por_cliente(periodo, cliente_id):
     """Contratos, facturacion, costos, utilidad y margen de un cliente en el periodo."""
+    mes, anio = _parse_periodo(periodo)
     cliente = ClientesRepositorio.obtener_por_id(cliente_id)
     contratos_cliente = ContratosRepositorio.obtener_por_cliente(cliente_id)
     contratos_activos = [
@@ -265,22 +273,16 @@ def informe_por_cliente(periodo, cliente_id):
         1 for e in equipos_cliente if (e.estado_equipo or "").strip().lower() == "instalado"
     )
 
-    # Consumo del cliente = suma del consumo de cada uno de sus equipos, reutilizando el mismo calculo que ya hace informe_por_equipo.
-    consumo_bn = 0
-    consumo_color = 0
-    for equipo in equipos_cliente:
-        datos_equipo = informe_por_equipo(periodo, equipo.id)
-        if datos_equipo:
-            consumo_bn += datos_equipo["consumo_mensual_bn"] or 0
-            consumo_color += datos_equipo["consumo_mensual_color"] or 0
-    consumo = consumo_bn + consumo_color
-
-    # Aproximado: se suman las paginas incluidas de todos los contratos activos del cliente. Mientras Contratos no soporte multiequipo
-    # (pendiente ya conocido, ver Modulos/Contratos.py), esto asume 1 contrato ~ 1 equipo, igual que el resto del sistema hoy.
+    # Consumo y adicionales: los mismos que cobra la factura de cada contrato.
+    # Las paginas incluidas son de cada contrato y no se comparten entre ellos.
+    # Import local: FacturacionAutomatica importa _parse_periodo de este modulo.
+    from Servicio.FacturacionAutomatica import calcular_facturacion
+    calculos = [c for c in (calcular_facturacion(contrato.id, periodo) for contrato in contratos_cliente) if c]
+    consumo = sum(c["consumo_bn"] + c["consumo_color"] for c in calculos)
+    paginas_adicionales = sum(c["paginas_adicionales_bn"] + c["paginas_adicionales_color"] for c in calculos)
     paginas_incluidas = sum(
         (c.paginas_bn_incluidas or 0) + (c.paginas_color_incluidas or 0) for c in contratos_activos
     )
-    paginas_adicionales = max(0, consumo - paginas_incluidas)
 
     # Pagado y saldo de las facturas del periodo, segun los pagos registrados
     # (antes una factura contaba como pagada completa solo si estaba marcada asi).
@@ -294,7 +296,24 @@ def informe_por_cliente(periodo, cliente_id):
     utilidad = ingresos - costos_total
     margen = (utilidad / ingresos * 100) if ingresos else 0
 
-    valor_mensual_contratado = facturas[-1].valor_mensual_base if facturas else None
+    # Lo pactado hoy en los contratos activos (antes: la base de una sola factura).
+    valor_mensual_contratado = sum(c.valor_mensual_base or 0 for c in contratos_activos)
+
+    # Seccion 16.2, "novedades tecnicas": correctivos del mes y preventivos realizados.
+    correctivos_mes = [
+        c for c in todos_los_correctivos()
+        if c.cliente_id == cliente_id and _en_periodo(c.fecha_solicitud or c.fecha_creacion, mes, anio)
+    ]
+    preventivos_realizados = [
+        p for p in MantenimientosPreventivosRepositorio.obtener_todos()
+        if p.cliente_id == cliente_id and _en_periodo(p.fecha_realizada, mes, anio)
+    ]
+    novedades = [
+        f"Equipo {c.equipo_id}: {c.falla_reportada or 'falla sin detalle'} ({c.estado_caso or 'abierto'})"
+        for c in correctivos_mes
+    ]
+    if preventivos_realizados:
+        novedades.append(f"{len(preventivos_realizados)} preventivo(s) realizado(s)")
 
     # Import local por la misma razon que en informe_general (import circular).
     from Servicio.resumen_cliente import resumen_financiero_cliente
@@ -316,6 +335,9 @@ def informe_por_cliente(periodo, cliente_id):
         "costos": costos_total,
         "utilidad": utilidad,
         "margen": margen,
+        "correctivos_del_mes": len(correctivos_mes),
+        "preventivos_realizados": len(preventivos_realizados),
+        "novedades_tecnicas": "; ".join(novedades) or "Sin novedades",
         # Seccion 3.3 (acumulado a hoy, no solo del periodo).
         "saldo_total_pendiente": financiero["saldo_total_pendiente"] if financiero else 0,
         "facturas_vencidas": financiero["facturas_vencidas"] if financiero else 0,
@@ -333,27 +355,26 @@ def informe_por_equipo(periodo, equipo_id):
     if not equipo:
         return None
 
-    lecturas_equipo = LecturasRepositorio.obtener_por_equipo(equipo_id)
-    lecturas_periodo = [l for l in lecturas_equipo if _en_periodo(l.fecha_lectura, mes, anio)]
-    anteriores = [
-        l for l in lecturas_equipo if (l.fecha_lectura.year, l.fecha_lectura.month) < (anio, mes)
+    # Imports locales por el ciclo: estos modulos importan _parse_periodo de aqui.
+    from Servicio.FacturacionAutomatica import _periodo_de_lectura
+    from Servicio.comparativos import rentabilidad_de_equipo
+    from Servicio.flujo_lecturas import calcular_consumos
+
+    lecturas = [
+        l for l in LecturasRepositorio.obtener_por_equipo(equipo_id)
+        if _periodo_de_lectura(l) and _periodo_de_lectura(l) <= (anio, mes)
     ]
+    lecturas.sort(key=lambda l: (_periodo_de_lectura(l), l.fecha_lectura or datetime.min, l.id))
+    contador_actual_bn = lecturas[-1].contador_bn if lecturas else equipo.contador_inicial_bn
+    contador_actual_color = lecturas[-1].contador_color if lecturas else equipo.contador_inicial_color
 
-    contador_actual_bn = None
-    contador_actual_color = None
-    if lecturas_periodo:
-        contador_actual_bn = lecturas_periodo[-1].contador_bn
-        contador_actual_color = lecturas_periodo[-1].contador_color
-    elif lecturas_equipo:
-        contador_actual_bn = lecturas_equipo[-1].contador_bn
-        contador_actual_color = lecturas_equipo[-1].contador_color
+    # La ultima lectura del mes por contrato (el equipo pudo pasar de uno a otro).
+    del_mes = {l.contrato_id: l for l in lecturas if _periodo_de_lectura(l) == (anio, mes)}
+    consumos = [calcular_consumos(l)["contadores"] for l in del_mes.values()]
+    consumo_mensual_bn = sum(c["bn"]["consumo"] for c in consumos) if consumos else None
+    consumo_mensual_color = sum(c["color"]["consumo"] for c in consumos) if consumos else None
 
-    consumo_mensual_bn = None
-    consumo_mensual_color = None
-    if lecturas_periodo and anteriores:
-        consumo_mensual_bn = lecturas_periodo[-1].contador_bn - anteriores[-1].contador_bn
-        consumo_mensual_color = lecturas_periodo[-1].contador_color - anteriores[-1].contador_color
-
+    financiero = rentabilidad_de_equipo(periodo, equipo_id) or {}
     costos = CostosRepositorio.obtener_por_equipo(equipo_id, periodo)
     costos_total = sum(c.valor_total or 0 for c in costos)
 
@@ -380,15 +401,37 @@ def informe_por_equipo(periodo, equipo_id):
         "contador_actual_color": contador_actual_color,
         "consumo_mensual_bn": consumo_mensual_bn,
         "consumo_mensual_color": consumo_mensual_color,
-        # Bloqueado: Facturacion no tiene equipo_id.
-        "ingreso_generado": None,
+        # La factura es del contrato, no del equipo: el ingreso se reparte por
+        # paginas entre sus equipos (igual que en los rankings).
+        "ingreso_generado": financiero.get("ingreso"),
         "costos": costos_total,
-        "rentabilidad": None,
+        # Los del equipo mas su parte de los costos del contrato y la depreciacion.
+        "costo_total": financiero.get("costo"),
+        "utilidad": financiero.get("utilidad"),
+        "rentabilidad": financiero.get("margen"),
         "numero_fallas": len(correctivos_mes),
         "mantenimientos_preventivos": len(preventivos_mes),
         "mantenimientos_correctivos": len(correctivos_mes),
         "estado_tecnico": equipo.estado_tecnico,
+        "recomendacion": equipo.recomendacion_tecnica or None,
     }
+
+
+def _recomendacion_cartera(datos, abiertos):
+    """Seccion 16.4: que hacer con la cartera de un cliente segun su mora."""
+    if not datos["saldo_pendiente"]:
+        return "Sin saldo pendiente"
+    if any(c["estado"] == INCUMPLIDO for c in abiertos):
+        return "Contactar: incumplio un compromiso de pago"
+    if datos["dias_mora_max"] <= 0:
+        return "Al dia: sin accion"
+    if abiertos:
+        return "Hacer seguimiento al compromiso de pago vigente"
+    if datos["dias_mora_max"] > 90:
+        return "Escalar: evaluar suspension o cobro juridico"
+    if datos["dias_mora_max"] > 30:
+        return "Pactar un compromiso de pago"
+    return "Enviar recordatorio de cobro"
 
 
 def informe_cartera(periodo, empresa=None):
@@ -401,6 +444,9 @@ def informe_cartera(periodo, empresa=None):
     compromisos_por_cliente = {}
     for compromiso in compromisos_evaluados():
         compromisos_por_cliente.setdefault(compromiso["cliente_id"], []).append(compromiso)
+
+    # Sin compromiso abierto, responde el responsable de cartera del cliente.
+    responsables = {c.id: c.responsable_cartera for c in ClientesRepositorio.obtener_todos()}
 
     clientes = []
     for datos in cartera_por_cliente(empresa=normalizar_empresa(empresa)):
@@ -418,7 +464,11 @@ def informe_cartera(periodo, empresa=None):
             "estado": datos["estado_cartera"],
             "compromisos_pago": len([c for c in abiertos if c["estado"] == PENDIENTE]),
             "compromisos_incumplidos": len([c for c in abiertos if c["estado"] == INCUMPLIDO]),
-            "responsable_seguimiento": abiertos[0]["responsable_seguimiento"] if abiertos else None,
+            "responsable_seguimiento": (
+                (abiertos[0]["responsable_seguimiento"] if abiertos else None)
+                or responsables.get(datos["cliente_id"])
+            ),
+            "recomendacion": _recomendacion_cartera(datos, abiertos),
         })
     clientes.sort(key=lambda c: c["saldo_pendiente"], reverse=True)
 

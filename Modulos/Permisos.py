@@ -169,6 +169,21 @@ def verificar_permiso_informes(usuario):
         _negar(usuario, "ver informes gerenciales")
 
 
+def ocultar_financiero(informe, usuario):
+    """Los informes de equipo y tecnico son operativos y los ve cualquiera, pero
+    sus costos e ingresos siguen las mismas reglas que el resto: se quitan a
+    quien no puede leer esos datos."""
+    if puede_ver_informes(usuario):
+        return informe
+    ocultas = {"ingreso_generado", "costo_total", "utilidad", "rentabilidad"}
+    if not puede_leer("costos", usuario):
+        ocultas |= {"costos", "costos_tecnicos_por_contrato", "costo_tecnico_por_contrato"}
+    return {
+        clave: ocultar_financiero(valor, usuario) if isinstance(valor, dict) else valor
+        for clave, valor in informe.items() if clave not in ocultas
+    }
+
+
 def puede_exportar(usuario):
     return _es_administrador(usuario) or usuario.rol in ROLES_EXPORTAR
 

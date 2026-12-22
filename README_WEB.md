@@ -71,15 +71,16 @@ Ejemplo para crear un cliente:
 
 ```json
 {
-  "tipo_cliente": "Empresa",
-  "estado_cliente": "Activo",
-  "tipo_contacto": "Email",
-  "condicion_pago": "Credito",
+  "cliente_id": "CLI-001",
+  "nombre": "Cliente de ejemplo S.A.S.",
+  "tipo_cliente": "empresa_privada",
+  "estado_cliente": "activo",
+  "condicion_pago": "Credito 30 dias",
   "estado_cartera_cliente": "Al dia"
 }
 ```
 
-Para editar un cliente, envia los mismos campos con `PUT`:
+Para editar un cliente, envia los mismos campos con `PUT`. Si agregas `motivo_cambio`, el texto queda en el historial:
 
 ```text
 PUT /api/clientes/1
@@ -163,36 +164,17 @@ alembic upgrade head
 
 ```text
 Continental.py/
-|-- app.py
-|-- base_de_datos.py
-|-- catalogo_modelos.py
-|-- configuracion.py
-|-- servicios_datos.py
-|-- requirements.txt
-|-- continental_app.db
-|-- routers/
-|   |-- datos.py
-|   `-- paginas.py
-|-- Modulos/
-|   |-- Cartera.py
-|   |-- Clientes.py
-|   |-- Contratos.py
-|   |-- Costos.py
-|   |-- Dashboard.py
-|   |-- enums.py
-|   |-- Equipos.py
-|   |-- Facturacion.py
-|   |-- Informes_mensuales.py
-|   |-- Insumos.py
-|   |-- Lecturas.py
-|   |-- Rentabilidad.py
-|   |-- Repuestos.py
-|   |-- Sedes.py
-|   |-- Servicio.py
-|   `-- Usuarios.py
-|-- templates/
-|   `-- index.html
-`-- static/
-    |-- style.css
-    `-- script.js
+|-- app.py                 punto de entrada
+|-- base_de_datos.py       conexion, sesiones y tipos de dinero
+|-- catalogo_modelos.py    tipos y campos del CRUD generico
+|-- servicios_datos.py     operaciones del CRUD generico
+|-- configuracion.py       variables de entorno
+|-- alembic/               migraciones
+|-- routers/               rutas HTTP
+|-- Modulos/               modelos SQLAlchemy, enums y permisos
+|-- Persistencia/          repositorios (acceso a datos)
+|-- Servicio/              calculos y reglas de negocio
+|-- templates/             index.html
+|-- static/                style.css, fuentes y js/
+`-- tests/                 pruebas (pytest)
 ```

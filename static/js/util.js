@@ -144,7 +144,7 @@ function formatearValor(value, campo = null) {
     if (typeof value === "object") return JSON.stringify(value);
     // Solo numeros: "fecha_costo" o "tipo_costo" tambien dicen "costo" y no son dinero.
     const esNumero = typeof value === "number";
-    if (esNumero && /(valor|monto|total|precio|costo|saldo|ingresos|costos|ganancia|recaudado|facturado|cartera|descuento)/i.test(nombre)) {
+    if (esNumero && /(valor|monto|total|precio|costo|saldo|ingresos|costos|ganancia|recaudado|facturado|cartera|descuento|utilidad|ingreso)/i.test(nombre)) {
         return moneda(value);
     }
     if (esNumero && /(porcentaje|margen|rentabilidad)/i.test(nombre)) {
