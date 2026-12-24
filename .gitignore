@@ -40,3 +40,4 @@ adjuntos/
 
 # Registro de la app (tambien los rotados: app.log.1, app.log.2...)
 logs/
+copias/

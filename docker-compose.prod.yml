@@ -1,0 +1,68 @@
+name: continental-prod
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO:?define DOMINIO}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      interna:
+        ipv4_address: 172.28.0.10
+    depends_on:
+      - app
+
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      CONTINENTAL_ENTORNO: produccion
+      CONTINENTAL_SECRET_KEY: ${CONTINENTAL_SECRET_KEY:?define CONTINENTAL_SECRET_KEY}
+      CONTINENTAL_DATABASE_URL: postgresql+psycopg://continental:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}@postgres:5432/continental
+      FORWARDED_ALLOW_IPS: 172.28.0.10
+    volumes:
+      - adjuntos:/app/adjuntos
+      - logs:/app/logs
+    networks:
+      - interna
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: continental
+      POSTGRES_DB: continental
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U continental -d continental"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - interna
+
+networks:
+  interna:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+          ip_range: 172.28.0.128/25
+
+volumes:
+  pgdata:
+  adjuntos:
+  logs:
+  caddy_data:
+  caddy_config:
