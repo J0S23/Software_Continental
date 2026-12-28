@@ -389,8 +389,11 @@ img, svg { display: block; max-width: 100%; }
     transition: grid-template-columns 0.2s ease;
 }
 
+/* La barra angosta es solo de escritorio: en celular el menu se abre y se cierra. */
+@media (min-width: 961px) {
 .shell.is-sidebar-collapsed {
     grid-template-columns: 76px minmax(0, 1fr);
+}
 }
 
 .app-sidebar {
@@ -406,8 +409,10 @@ img, svg { display: block; max-width: 100%; }
     transition: padding 0.2s ease;
 }
 
+@media (min-width: 961px) {
 .shell.is-sidebar-collapsed .app-sidebar {
     padding: var(--sp-5) var(--sp-2);
+}
 }
 
 .sidebar__collapse-btn {
@@ -427,6 +432,7 @@ img, svg { display: block; max-width: 100%; }
 .sidebar__collapse-btn:hover { background: rgba(255, 255, 255, 0.16); }
 .sidebar__collapse-btn svg { width: 16px; height: 16px; }
 
+@media (min-width: 961px) {
 .shell.is-sidebar-collapsed .sidebar__brand {
     flex-direction: column;
     gap: 8px;
@@ -454,12 +460,16 @@ img, svg { display: block; max-width: 100%; }
     grid-template-rows: 1fr !important;
 }
 
-.shell.is-sidebar-collapsed #logoutBtn {
+.shell.is-sidebar-collapsed .sidebar__footer .btn {
     width: 40px;
     height: 40px;
     padding: 0;
     margin: 0 auto;
 }
+}
+
+.sidebar__menu-btn { display: none; }
+.solo-movil { display: none; }
 
 .sidebar__brand {
     display: flex;
@@ -480,7 +490,7 @@ img, svg { display: block; max-width: 100%; }
 }
 
 .sidebar__brand strong { display: block; font-size: 0.98rem; }
-.sidebar__brand span { display: block; color: #9fb6e6; font-size: 0.78rem; }
+.sidebar__brand-text span { display: block; color: #9fb6e6; font-size: 0.78rem; }
 
 .sidebar__nav {
     display: grid;
@@ -649,6 +659,7 @@ img, svg { display: block; max-width: 100%; }
 
 .view-stack {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-5);
     padding: var(--sp-6);
 }
@@ -658,7 +669,7 @@ img, svg { display: block; max-width: 100%; }
     animation: view-in 0.15s ease;
 }
 
-.view.is-active { display: grid; gap: var(--sp-5); }
+.view.is-active { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
 
 @keyframes view-in {
     from { opacity: 0; transform: translateY(4px); }
@@ -1218,37 +1229,116 @@ dialog.dialog::backdrop { background: rgba(12, 20, 38, 0.45); }
 }
 
 @media (max-width: 960px) {
+    /* minmax(0, ...) y no 1fr solo: 1fr crece hasta el contenido mas ancho
+       (la tabla) y sacaba la pantalla por la derecha. */
     .auth, .shell, .grid-2, .grid-2-even, .grid-3, .grid-4, .workspace {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
-    .auth-hero { min-height: 42vh; }
-    .auth-hero__stats { grid-template-columns: 1fr; }
-    .app-sidebar { position: static; height: auto; }
+    .shell { align-content: start; }
+    .auth { align-content: start; }
+    .auth-hero { min-height: 0; }
+    .auth-hero__stats { display: none; }
+
+    /* Menu: una barra fija arriba; el resto aparece al tocar el boton. */
+    .app-sidebar {
+        z-index: 30;
+        height: auto;
+        max-height: 100vh;
+        max-height: 100dvh;
+        padding: var(--sp-2) var(--sp-4);
+        overflow-y: auto;
+    }
     .sidebar__collapse-btn { display: none; }
-    .sidebar__nav {
-        display: flex;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        margin-top: var(--sp-4);
-        padding-bottom: 4px;
+    .sidebar__menu-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        margin-left: auto;
+        padding: 0 14px;
+        border-radius: var(--r-sm);
+        background: rgba(255, 255, 255, 0.12);
+        color: var(--white);
+        font-weight: 750;
+        cursor: pointer;
     }
-    .nav-group { display: contents; }
-    .nav-group__toggle { display: none; }
-    .nav-group__body, .nav-group__body-inner { display: contents; }
-    .nav-link { flex: 0 0 auto; }
+    .sidebar__menu-btn svg { width: 20px; height: 20px; }
+    .sidebar__nav, .sidebar__footer { display: none; }
+    .shell.is-menu-open .sidebar__nav { display: grid; margin-top: var(--sp-4); overflow: visible; }
+    .shell.is-menu-open .sidebar__footer { display: grid; margin-top: var(--sp-4); padding-bottom: var(--sp-4); }
+
+    .topbar { position: static; min-height: 0; }
     .topbar, .section-head, .import-box, .user-card, .list-row {
         align-items: stretch;
         flex-direction: column;
     }
-    .topbar__actions, .section-actions { width: 100%; }
+    .topbar .eyebrow { display: none; }
+    .topbar__actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+        align-items: end;
+        width: 100%;
+    }
     .period-field, .empresa-field { width: 100%; }
-    .form-grid, .automation-grid, .preview-grid { grid-template-columns: 1fr; }
+    .section-actions { width: 100%; }
+    /* La barra de arriba ya dice en que pantalla esta. */
+    #view-datos > .section-head > div:first-child,
+    #view-informes > .section-head > div:first-child,
+    #view-alertas > .section-head > div:first-child { display: none; }
+
+    /* El selector de arriba ya elige el modulo; la lista ocupaba toda la pantalla. */
+    .module-nav { display: none; }
+    .solo-movil { display: inline-flex; }
+    .editor-col { scroll-margin-top: 72px; }
+    .form-grid, .automation-grid, .preview-grid { grid-template-columns: minmax(0, 1fr); }
+
+    /* Para tocar con el dedo. Con menos de 16px, el iPhone hace zoom al escribir. */
+    .btn, .btn--sm, .nav-link, .link-btn, .nav-group__toggle,
+    .input, .select, .period-field .input, .empresa-field .select,
+    .import-box input[type="file"] { min-height: 44px; }
+    .input, .select, .textarea { font-size: 16px; }
+    .row-actions-toggle, .icon-btn { width: 44px; height: 44px; }
+    .checkbox-row { min-height: 44px; }
 }
 
 @media (max-width: 640px) {
     body { font-size: 14px; }
-    .view-stack, .topbar, .sidebar { padding: var(--sp-4); }
-    .kpis, .kpis.is-compact { grid-template-columns: 1fr; }
+    .view-stack, .topbar { padding: var(--sp-4); }
+    .kpis, .kpis.is-compact, .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi strong { overflow-wrap: anywhere; }
     .btn { width: 100%; }
-    .row-actions .btn, .list-row .btn, .list-row .link-btn { width: auto; }
+    .row-actions .btn, .list-row .btn, .list-row .link-btn, .pagination .btn, .table-toolbar .btn { width: auto; }
+    .table-toolbar { flex-wrap: wrap; align-items: center; }
+    .search-field { flex-basis: 100%; }
+    .user-card .section-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .user-card .section-actions .select { grid-column: 1 / -1; }
+    .user-card .btn { height: auto; padding: 6px 8px; white-space: normal; }
+
+    /* Cada registro es una tarjeta: leer 10 columnas de lado a lado no se puede. */
+    .table-wrap:has(#datosTable) { max-height: none; overflow: visible; border: 0; }
+    #datosTable { display: block; min-width: 0; background: none; }
+    #datosTable thead { display: none; }
+    #datosTable tbody { display: grid; gap: var(--sp-3); }
+    #datosTable tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--sp-2) var(--sp-3);
+        padding: var(--sp-3);
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        background: var(--surface);
+    }
+    #datosTable td { max-width: none; padding: 0; border: 0; }
+    #datosTable td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        color: var(--text-muted);
+        font-size: 0.72rem;
+        font-weight: 750;
+    }
+    #datosTable .row-actions-cell, #datosTable .empty-state-cell { grid-column: 1 / -1; }
+    #datosTable .is-vacio { display: none; }
+    #datosTable .row-actions-toggle { width: 100%; border-radius: var(--r-sm); font-size: 0; }
+    #datosTable .row-actions-toggle::after { content: "Acciones"; font-size: 0.85rem; }
+    .user-card .btn--ghost, .alert-card .btn--ghost { border: 1px solid var(--border-strong); background: var(--surface); }
 }
