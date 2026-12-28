@@ -57,6 +57,7 @@ function renderFormulario() {
     const puedeEscribirTipo = state.tipoActual && puedeEscribir(state.tipoActual, state.usuario?.rol);
     $("noWriteNote").hidden = !state.tipoActual || puedeEscribirTipo;
     $("formDatos").hidden = !puedeEscribirTipo;
+    $("nuevoRegistroBtn").hidden = !puedeEscribirTipo;
     if (!puedeEscribirTipo) return;
 
     $("saveRecordBtn").disabled = !state.tipoActual;
@@ -214,7 +215,7 @@ function renderTabla() {
 
     datos.forEach((item) => {
         const tr = document.createElement("tr");
-        appendCell(tr, item.id);
+        appendCell(tr, item.id, { nombre: "id", etiqueta: "ID" });
         columnas.forEach((campo) => appendCell(tr, item[campo.nombre], campo));
 
         const actions = document.createElement("td");
@@ -418,6 +419,8 @@ function obtenerColumnasTabla() {
 function appendCell(row, value, campo = null) {
     const td = document.createElement("td");
     td.textContent = formatearValor(value, campo);
+    if (campo) td.dataset.label = obtenerEtiqueta(campo); // título del dato en la tarjeta del celular
+    td.classList.toggle("is-vacio", value === null || value === undefined || value === "");
     row.appendChild(td);
 }
 
@@ -437,6 +440,10 @@ function editarRegistro(item) {
     });
     $("formModeLabel").textContent = `Editando #${item.id}`;
     $("cancelEditBtn").hidden = false;
+    irAlFormulario();
+}
+
+function irAlFormulario() {
     document.querySelector(".editor-col")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 

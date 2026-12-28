@@ -6,6 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initAuthTabs();
     bindStaticEvents();
     initSidebarToggle();
+    initMenuMovil();
     initNavGroups();
     verificarSesion();
 });
@@ -59,6 +60,10 @@ function bindStaticEvents() {
     bind("tipoSelector", "change", (event) => seleccionarTipo(event.target.value));
     bind("formDatos", "submit", guardarRegistro);
     bind("resetFormBtn", "click", limpiarFormulario);
+    bind("nuevoRegistroBtn", "click", () => {
+        limpiarFormulario();
+        irAlFormulario();
+    });
     bind("cancelEditBtn", "click", limpiarFormulario);
     bind("recordSearch", "input", renderTabla);
     bind("paginaAnteriorBtn", "click", irPaginaAnterior);

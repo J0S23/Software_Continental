@@ -100,6 +100,31 @@ function initSidebarToggle() {
     });
 }
 
+// Menú del celular (en escritorio el botón no se ve; ver style.css).
+function initMenuMovil() {
+    const shell = $("appShell");
+    const btn = $("menuBtn");
+    const abrir = (abierto) => {
+        shell.classList.toggle("is-menu-open", abierto);
+        btn.setAttribute("aria-expanded", String(abierto));
+    };
+
+    btn.addEventListener("click", () => abrir(!shell.classList.contains("is-menu-open")));
+    document.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !shell.classList.contains("is-menu-open")) return;
+        abrir(false);
+        btn.focus();
+    });
+    // Al elegir una pantalla o una opción de la cuenta, el menú estorba.
+    document.querySelectorAll(".nav-link, .sidebar__footer .btn").forEach((opcion) => {
+        opcion.addEventListener("click", () => {
+            if (!shell.classList.contains("is-menu-open")) return;
+            abrir(false);
+            window.scrollTo(0, 0);
+        });
+    });
+}
+
 function initNavGroups() {
     document.querySelectorAll(".nav-group__toggle").forEach((toggle) => {
         toggle.addEventListener("click", () => {

@@ -88,6 +88,10 @@
             <button type="button" class="sidebar__collapse-btn" id="sidebarCollapseBtn" aria-label="Colapsar menú" aria-expanded="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
             </button>
+            <button type="button" class="sidebar__menu-btn" id="menuBtn" aria-controls="mainNav" aria-expanded="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                Menú
+            </button>
         </div>
 
         <nav class="sidebar__nav" aria-label="Navegación principal" id="mainNav">
@@ -391,6 +395,7 @@
                                     <input class="input" type="search" id="recordSearch" placeholder="Cliente, serial, contrato...">
                                 </label>
                                 <span class="pill" id="recordTotalLabel">0 registros</span>
+                                <button type="button" class="btn btn--primary solo-movil" id="nuevoRegistroBtn">Nuevo registro</button>
                             </div>
 
                             <div class="table-wrap is-compact">
